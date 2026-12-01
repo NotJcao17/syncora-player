@@ -362,7 +362,6 @@ class _CollectionScaffoldState extends ConsumerState<CollectionScaffold> {
                       ? RadioService.pickShuffledStartIndex(tracks.length, math.Random())
                       : 0;
                   controller.setQueue(tracks, startIndex: startIndex, activeContextId: widget.contextId);
-                  controller.play();
                 }
               },
             ),

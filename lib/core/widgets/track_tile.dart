@@ -407,8 +407,7 @@ class TrackContextMenu {
     if (!context.mounted) return;
 
     // Las que ya la tienen (mismo id, o mismo título y artista) salen
-    // marcadas y no se pueden elegir: con selección múltiple no hay un paso
-    // de "¿agregarla de todos modos?" por cada una.
+    // marcadas; desmarcarlas la quita de ahí al confirmar (ronda 14).
     final trackIdInt = int.tryParse(track.id) ?? track.id.hashCode.abs();
     final containing = await dao.playlistIdsContainingSong(trackIdInt, title: track.title, artist: track.artist);
     if (!context.mounted) return;
@@ -431,11 +430,14 @@ class TrackContextMenu {
     );
     if (selected == null || selected.isEmpty || !context.mounted) return;
 
-    final contributors = await resolveTrackContributors(ref.read(deezerApiProvider), track);
-    final result = await addTrackToPlaylistsSynced(
+    final contributors = selected.add.isEmpty
+        ? const <SyncoraArtistRef>[]
+        : await resolveTrackContributors(ref.read(deezerApiProvider), track);
+    final result = await applyPlaylistChangesSynced(
       dao: dao,
       repo: supabaseRepo,
-      playlists: selected,
+      toAdd: selected.add,
+      toRemove: selected.remove,
       track: track,
       contributors: contributors,
     );

@@ -12,21 +12,23 @@ import 'playlist_cover_widget.dart';
 /// con un botón. Hoja deslizable en móvil y diálogo centrado en PC
 /// (`AppBottomSheet.show`).
 ///
-/// Las de [containingIds] (ya tienen la canción) salen marcadas y no se
-/// pueden elegir: así no se crean duplicados sin querer.
+/// Las de [containingIds] (ya tienen la canción) salen marcadas desde el
+/// principio. Desmarcarlas quita la canción de esa playlist al confirmar
+/// (ronda 14, como el "Guardar en" de Spotify); volver a marcarlas no la
+/// agrega dos veces.
 ///
 /// [onCreate] crea una playlist nueva con ese nombre y la devuelve (o `null`
 /// si no se pudo); la nueva aparece arriba, ya marcada.
 ///
-/// Devuelve las playlists elegidas, o `null` si se cerró sin confirmar.
-Future<List<Playlist>?> showMultiPlaylistPicker(
+/// Devuelve los cambios, o `null` si se cerró sin confirmar.
+Future<PlaylistPickerResult?> showMultiPlaylistPicker(
   BuildContext context, {
   required List<Playlist> playlists,
   Set<int> containingIds = const {},
   Future<Playlist?> Function(String title)? onCreate,
   String? trackTitle,
 }) {
-  return AppBottomSheet.show<List<Playlist>>(
+  return AppBottomSheet.show<PlaylistPickerResult>(
     context: context,
     title: 'Agregar a playlist',
     maxHeightFactor: 0.9,
@@ -37,6 +39,19 @@ Future<List<Playlist>?> showMultiPlaylistPicker(
       trackTitle: trackTitle,
     ),
   );
+}
+
+/// Lo que se eligió en el selector.
+class PlaylistPickerResult {
+  const PlaylistPickerResult({this.add = const [], this.remove = const []});
+
+  /// Playlists a las que agregar la canción (no la tenían).
+  final List<Playlist> add;
+
+  /// Playlists que la tenían y se desmarcaron: quitarla de ahí.
+  final List<Playlist> remove;
+
+  bool get isEmpty => add.isEmpty && remove.isEmpty;
 }
 
 class MultiPlaylistPicker extends StatefulWidget {
@@ -54,9 +69,9 @@ class MultiPlaylistPicker extends StatefulWidget {
   final Future<Playlist?> Function(String title)? onCreate;
   final String? trackTitle;
 
-  /// Se llama con las elegidas al confirmar. Sin él, el selector cierra su
-  /// propia ruta (hoja o diálogo) devolviéndolas.
-  final void Function(List<Playlist> selected)? onDone;
+  /// Se llama con los cambios al confirmar. Sin él, el selector cierra su
+  /// propia ruta (hoja o diálogo) devolviéndolos.
+  final void Function(PlaylistPickerResult result)? onDone;
 
   /// A partir de cuántas playlists se muestra el buscador.
   static const int searchThreshold = 7;
@@ -67,7 +82,10 @@ class MultiPlaylistPicker extends StatefulWidget {
 
 class _MultiPlaylistPickerState extends State<MultiPlaylistPicker> {
   late final List<Playlist> _playlists = List.of(widget.playlists);
-  final Set<int> _selected = {};
+  late final Set<int> _selected = {
+    for (final p in widget.playlists)
+      if (widget.containingIds.contains(p.id)) p.id,
+  };
   final TextEditingController _search = TextEditingController();
   final TextEditingController _newName = TextEditingController();
   String _query = '';
@@ -88,7 +106,6 @@ class _MultiPlaylistPickerState extends State<MultiPlaylistPicker> {
   }
 
   void _toggle(Playlist pl) {
-    if (widget.containingIds.contains(pl.id)) return;
     setState(() {
       if (!_selected.remove(pl.id)) _selected.add(pl.id);
     });
@@ -114,9 +131,25 @@ class _MultiPlaylistPickerState extends State<MultiPlaylistPicker> {
     });
   }
 
+  List<Playlist> get _toAdd => [
+        for (final p in _playlists)
+          if (_selected.contains(p.id) && !widget.containingIds.contains(p.id)) p,
+      ];
+
+  List<Playlist> get _toRemove => [
+        for (final p in _playlists)
+          if (!_selected.contains(p.id) && widget.containingIds.contains(p.id)) p,
+      ];
+
+  String _confirmLabel(int adds, int removes) {
+    if (adds > 0 && removes > 0) return 'Guardar cambios';
+    if (removes > 0) return removes == 1 ? 'Quitar' : 'Quitar de $removes playlists';
+    return adds <= 1 ? 'Agregar' : 'Agregar a $adds playlists';
+  }
+
   void _confirm() {
-    if (_selected.isEmpty) return;
-    final chosen = [for (final p in _playlists) if (_selected.contains(p.id)) p];
+    final chosen = PlaylistPickerResult(add: _toAdd, remove: _toRemove);
+    if (chosen.isEmpty) return;
     final onDone = widget.onDone;
     if (onDone != null) {
       onDone(chosen);
@@ -130,7 +163,8 @@ class _MultiPlaylistPickerState extends State<MultiPlaylistPicker> {
   @override
   Widget build(BuildContext context) {
     final visible = _visible;
-    final count = _selected.length;
+    final adds = _toAdd.length;
+    final removes = _toRemove.length;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -189,7 +223,7 @@ class _MultiPlaylistPickerState extends State<MultiPlaylistPicker> {
             height: 46,
             child: ElevatedButton(
               key: const Key('multi_playlist_picker_confirm'),
-              onPressed: count == 0 ? null : _confirm,
+              onPressed: adds + removes == 0 ? null : _confirm,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.primary,
                 foregroundColor: AppTheme.background,
@@ -198,7 +232,7 @@ class _MultiPlaylistPickerState extends State<MultiPlaylistPicker> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(23)),
               ),
               child: Text(
-                count <= 1 ? 'Agregar' : 'Agregar a $count playlists',
+                _confirmLabel(adds, removes),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
@@ -266,10 +300,9 @@ class _MultiPlaylistPickerState extends State<MultiPlaylistPicker> {
   Widget _buildRow(Playlist pl) {
     final already = widget.containingIds.contains(pl.id);
     final selected = _selected.contains(pl.id);
+    final removing = already && !selected;
     final Widget mark;
-    if (already) {
-      mark = Icon(AppIcons.bold(SolarIcons.CheckCircle), color: AppTheme.muted, size: 24);
-    } else if (selected) {
+    if (selected) {
       mark = Icon(AppIcons.bold(SolarIcons.CheckCircle), color: AppTheme.primary, size: 24);
     } else {
       mark = Container(
@@ -283,7 +316,7 @@ class _MultiPlaylistPickerState extends State<MultiPlaylistPicker> {
       key: ValueKey('multi_playlist_picker_${pl.id}'),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16),
       horizontalTitleGap: 12,
-      onTap: already ? null : () => _toggle(pl),
+      onTap: () => _toggle(pl),
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(6),
         child: PlaylistCoverWidget(
@@ -302,16 +335,18 @@ class _MultiPlaylistPickerState extends State<MultiPlaylistPicker> {
         pl.title,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: already ? AppTheme.secondary : AppTheme.primary,
+        style: const TextStyle(
+          color: AppTheme.primary,
           fontWeight: FontWeight.w600,
           fontSize: 14,
         ),
       ),
-      subtitle: already
-          ? const Text('Ya está en esta playlist', style: TextStyle(color: AppTheme.muted, fontSize: 12))
-          : null,
-      trailing: AnimatedSwitcher(duration: const Duration(milliseconds: 150), child: KeyedSubtree(key: ValueKey('$already$selected'), child: mark)),
+      subtitle: removing
+          ? const Text('Se quitará de esta playlist', style: TextStyle(color: AppTheme.secondary, fontSize: 12))
+          : already
+              ? const Text('Ya está en esta playlist', style: TextStyle(color: AppTheme.muted, fontSize: 12))
+              : null,
+      trailing: AnimatedSwitcher(duration: const Duration(milliseconds: 150), child: KeyedSubtree(key: ValueKey('$selected'), child: mark)),
     );
   }
 }

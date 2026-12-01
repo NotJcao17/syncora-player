@@ -389,7 +389,6 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                               : 0;
                                           controller.setQueue(syncoraTracks, startIndex: startIndex, activeContextId: albumContextId);
                                           ref.read(savedAlbumDaoProvider).touchLastPlayed(album.id);
-                                          controller.play();
                                         }
                                       },
                                     ),

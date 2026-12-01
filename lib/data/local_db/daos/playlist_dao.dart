@@ -322,6 +322,28 @@ class PlaylistDao extends DatabaseAccessor<SyncoraDatabase> with _$PlaylistDaoMi
     return rows.map((r) => r.read<int>('playlist_id')).toSet();
   }
 
+  /// Filas de [playlistId] que son la canción, con el mismo criterio que
+  /// [playlistIdsContainingSong]. Es lo que quita "Agregar a playlist" al
+  /// desmarcar una playlist que ya la tenía.
+  Future<List<PlaylistTrack>> songEntriesInPlaylist(
+    int playlistId,
+    int trackId, {
+    required String title,
+    required String artist,
+  }) {
+    return customSelect(
+      'SELECT * FROM playlist_tracks WHERE playlist_id = ? AND '
+      '(track_id = ? OR (lower(trim(title)) = lower(?) AND lower(trim(artist_name)) = lower(?)))',
+      variables: [
+        Variable.withInt(playlistId),
+        Variable.withInt(trackId),
+        Variable.withString(title.trim()),
+        Variable.withString(artist.trim()),
+      ],
+      readsFrom: {playlistTracks},
+    ).asyncMap((row) => playlistTracks.mapFromRow(row)).get();
+  }
+
   /// Ids de pista que están en "Tus me gusta" (ronda 4). Reactivo: cualquier
   /// camino que dé "me gusta" (pantalla de bloqueo, barra de tareas, menú)
   /// se refleja en todas las pantallas que lo observan.

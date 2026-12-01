@@ -175,6 +175,15 @@ y un instrumental de la misma duración sigue siendo indistinguible por
 metadatos. La vía real para ese caso sería consultar YouTube Music siempre (no
 solo con <8 candidatos), a costa de una petición de red extra por pista.
 
+### 2.3 Casos sueltos (ronda 14)
+
+- Un título hecho solo de signos ("???") se compara **literal**: antes quedaba vacío al normalizar y
+  aceptaba cualquier canción del artista.
+- `YtSearchMatcher.knownWrongVideoIds`: videos que son otra grabación sin ninguna señal en los
+  metadatos (el instrumental de "Hotline Bling" en el canal oficial de Drake). Solo entra un id
+  verificado midiendo el audio contra la preview de Deezer; el método está en
+  `docs/fases/correcciones_r14.md`.
+
 ---
 
 ## 3. Portadas: por qué "Mr. Brightside" salía con la portada de "Nu Rock"

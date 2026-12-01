@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_icons.dart';
+import '../../../core/layout/tab_scroll_to_top.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/alphabetical.dart';
 import '../../../core/utils/connectivity_service.dart';
@@ -1192,7 +1193,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
 
           Expanded(
-            child: RefreshIndicator(
+            // Ronda 14: tocar "Biblioteca" estando aquí sube la lista. Las
+            // listas de cada filtro no tienen controlador propio, así que en
+            // móvil toman este como `PrimaryScrollController`.
+            child: TabScrollToTop(
+              tab: AppTab.library,
+              builder: (context, scrollController) => PrimaryScrollController(
+                controller: scrollController,
+                child: RefreshIndicator(
               onRefresh: () async {
                 if (isLocalMode) return;
                 await ref.read(syncServiceProvider).syncLibrary(force: true);
@@ -1464,6 +1472,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             );
                           },
                         ),
+                ),
+              ),
             ),
           ),
         ],

@@ -99,6 +99,7 @@ class FakeAudioEngine implements AudioEngine {
     lastUrl = url;
     lastInitialPosition = initialPosition;
     setUrlCallCount++;
+    _loadedSource = url;
     final shouldThrow =
         throwOnSetUrl && (failSetUrlTimes == null || setUrlCallCount <= failSetUrlTimes!);
     if (stallSetUrl || shouldThrow) {
@@ -123,6 +124,7 @@ class FakeAudioEngine implements AudioEngine {
   Future<void> setLocalSource(String path, {Duration? initialPosition}) async {
     lastLocalSourcePath = path;
     setLocalSourceCallCount++;
+    _loadedSource = path;
     emitState(_state.copyWith(
       processingState: AudioProcessingState.ready,
       duration: const Duration(seconds: 180),
@@ -131,9 +133,16 @@ class FakeAudioEngine implements AudioEngine {
 
   int playCallCount = 0;
 
+  /// Fuente que tenía cargada el motor en cada `play()` (`null` = ninguna,
+  /// tras un `stop()`). Ronda 14: un play que llega mientras se prepara otra
+  /// pista reanudaba la vieja una fracción de segundo.
+  final playedSources = <String?>[];
+  String? _loadedSource;
+
   @override
   Future<void> play() async {
     playCallCount++;
+    playedSources.add(_loadedSource);
     emitState(_state.copyWith(playing: true));
   }
 
@@ -155,6 +164,7 @@ class FakeAudioEngine implements AudioEngine {
   @override
   Future<void> stop() async {
     stopCallCount++;
+    _loadedSource = null;
     if (reemitCompletionOnStop && _state.processingState == AudioProcessingState.completed) {
       triggerCompletion();
     }
@@ -3043,6 +3053,41 @@ void main() {
 
       expect(engine.setUrlCallCount, 3);
       expect(controller.state.engine.processingState, AudioProcessingState.ready);
+      controller.dispose();
+    });
+  });
+
+  group('Play mientras se prepara otra pista (ronda 14)', () {
+    test('play() justo después de setQueue no reanuda la pista anterior en pausa', () async {
+      // Reportado: con una canción en pausa, darle play a una playlist sonaba
+      // una fracción de segundo la canción pausada. El botón de la cabecera
+      // llamaba setQueue(...) sin esperar y luego play(): el play llegaba al
+      // motor antes del stop() de la carga nueva y reanudaba la fuente vieja.
+      final engine = FakeAudioEngine();
+      final controller = SyncoraPlayerController(
+        engine: engine,
+        extractionService: TestableExtractionService(),
+      );
+      controller.init();
+      await pumpEventQueue();
+
+      await controller.setQueue(const [SyncoraTrack(id: 'a', title: 'A')]);
+      await pumpEventQueue();
+      await controller.pause();
+      await pumpEventQueue();
+      final oldSource = engine.lastUrl;
+      expect(oldSource, isNotNull);
+      engine.playedSources.clear();
+
+      final pending = controller.setQueue(const [SyncoraTrack(id: 'b', title: 'B')]);
+      await controller.play();
+      await pending;
+      await pumpEventQueue();
+
+      expect(engine.playedSources, isNot(contains(oldSource)));
+      expect(engine.playedSources, isNot(contains(null)));
+      expect(controller.state.currentTrack?.id, 'b');
+      expect(controller.state.engine.playing, isTrue);
       controller.dispose();
     });
   });

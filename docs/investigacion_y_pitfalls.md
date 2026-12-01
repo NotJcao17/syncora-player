@@ -328,3 +328,17 @@ Este documento recopila las trampas técnicas más comunes y destructivas al des
 *   **Regla:** antes de cambiar clientes o formato, medir con `engine/test/harness.mjs` cuántos
     formatos traen URL y si la URL responde **más allá del primer MB** (un `Range: bytes=0-1023` que
     responde 206 no prueba nada).
+
+## 40. Android Auto con la app cerrada: la primera raíz llega vacía
+
+*   **Síntoma (ronda 14):** en un coche real no aparecía la navegación de la app; en el DHU sí.
+*   **Causa:** en el DHU la app estaba abierta. En el coche Android Auto despierta el servicio con la
+    app cerrada y pide la raíz al instante; Dart tarda ~1.3 s en registrar el handler y, mientras,
+    `audio_service` contesta una lista vacía (`onLoadChildren` con `listener == null`). Android Auto
+    no vuelve a preguntar.
+*   **Regla:** al quedar listo el handler se avisa `notifyChildrenChanged` (con `options` no nulo,
+    vía `AudioServicePlatform`). Probar Android Auto **siempre con la app cerrada**: `adb shell am
+    force-stop com.syncora.syncora_player` antes de conectar el DHU. Para medir el arranque en frío
+    sin coche: `adb shell am start-foreground-service -n
+    com.syncora.syncora_player/com.ryanheise.audioservice.AudioService` y buscar en logcat
+    "Servicio de audio listo".

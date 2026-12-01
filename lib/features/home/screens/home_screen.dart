@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/cache/api_cache.dart';
+import '../../../core/layout/tab_scroll_to_top.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/connectivity_service.dart';
@@ -125,9 +126,12 @@ class HomeScreen extends ConsumerWidget {
     final genresAsync = ref.watch(deezerGenresProvider);
 
     return SafeArea(
-      child: RefreshIndicator(
+      child: TabScrollToTop(
+        tab: AppTab.home,
+        builder: (context, scrollController) => RefreshIndicator(
         onRefresh: () => _refreshAll(ref),
         child: CustomScrollView(
+          controller: scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             _buildHeader(context, ref, isDesktop, horizontalPadding),
@@ -156,6 +160,7 @@ class HomeScreen extends ConsumerWidget {
             const SliverToBoxAdapter(child: SizedBox(height: 48)),
           ],
         ),
+      ),
       ),
     );
   }

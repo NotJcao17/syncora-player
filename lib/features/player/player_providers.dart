@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_service_platform_interface/audio_service_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -245,6 +246,7 @@ void _initAndroidAudioService(
   ).then((handler) {
     _globalAndroidAudioHandler = handler;
     debugPrint('[AudioService] Servicio de audio listo (notificación y pantalla de bloqueo).');
+    unawaited(_refreshAndroidAutoRoots());
     // Ronda 13: widgets de la pantalla de inicio. Desde aquí sus botones ya
     // pueden mandar teclas multimedia en vez de abrir la app.
     unawaited(SyncoraAndroid.playerReady());
@@ -263,6 +265,30 @@ void _initAndroidAudioService(
     // bloqueo; antes este fallo no dejaba ningún rastro.
     debugPrint('[AudioService] No se pudo iniciar el servicio de audio: $e. $st');
   });
+}
+
+/// Ronda 14: Android Auto en un coche real no mostraba nada.
+///
+/// En el coche la app suele estar cerrada: Android Auto despierta el servicio
+/// de audio y pide la raíz de navegación enseguida. Dart tarda ~1.3 s en
+/// registrar el handler (medido en el teléfono) y, mientras tanto,
+/// `audio_service` contesta con una lista vacía; Android Auto se queda con
+/// esa raíz vacía (sin pestañas) y no vuelve a preguntar. En el DHU la app ya
+/// estaba abierta y no se veía. Avisar que la raíz cambió hace que la vuelva a
+/// pedir, ya con el handler listo.
+///
+/// Va por la interfaz de plataforma porque `AudioService.notifyChildrenChanged`
+/// manda `options` nulo y `MediaBrowserServiceCompat` lo rechaza.
+Future<void> _refreshAndroidAutoRoots() async {
+  for (final root in const [AudioService.browsableRootId, AudioService.recentRootId]) {
+    try {
+      await AudioServicePlatform.instance.notifyChildrenChanged(
+        NotifyChildrenChangedRequest(parentMediaId: root, options: const {}),
+      );
+    } catch (e) {
+      debugPrint('[AudioService] No se pudo avisar a Android Auto ($root): $e');
+    }
+  }
 }
 
 /// Archivo local de la portada para el widget. Las URLs salen de la misma

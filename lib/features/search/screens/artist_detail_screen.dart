@@ -270,7 +270,6 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                       _HeaderPlayButton(
                         onPressed: () {
                           controller.setQueue(syncoraTracks, startIndex: 0);
-                          controller.play();
                         },
                       ),
                     if (isDesktop) ...[

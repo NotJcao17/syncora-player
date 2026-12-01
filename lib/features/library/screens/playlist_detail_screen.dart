@@ -1189,7 +1189,6 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                                                       ? RadioService.pickShuffledStartIndex(sortedSyncoraTracks.length, math.Random())
                                                       : 0;
                                                   controller.setQueue(sortedSyncoraTracks, startIndex: startIndex, activeContextId: playlistContextId);
-                                                  controller.play();
                                                   // D1: alimenta el orden
                                                   // "escuchadas recientemente"
                                                   // de Biblioteca. Dato local,

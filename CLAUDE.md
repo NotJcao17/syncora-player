@@ -96,6 +96,19 @@ ellas más de 550k tokens, sin contar el trabajo del orquestador. Para el resto 
   `build\native_assets\windows\`) — esperar a que una termine antes de lanzar la siguiente, no
   reintentar en un loop.
 
+### Estado actual (última actualización: 2026-12-01, ronda 14)
+
+**Decimocuarta ronda: implementada; faltan las pruebas en dispositivo.** Detalle en
+`docs/fases/correcciones_r14.md` — **leerlo antes de tocar "Agregar a playlist", el `play()` del
+controlador, Android Auto o `YtSearchMatcher`**. Lo que no conviene revertir: desmarcar en el
+selector quita la canción (nube primero, todas las copias); `play()` no hace nada mientras se
+prepara otra pista y las cabeceras no llaman `play()` después de `setQueue` (sonaba la anterior);
+al quedar listo `audio_service` se avisa `notifyChildrenChanged` a Android Auto, porque con la app
+cerrada pide la raíz antes de que Dart esté listo y se quedaba con una lista vacía (Pitfall #40);
+un título sin letras ni números ("???") se compara literal; y `knownWrongVideoIds` solo admite
+videos verificados midiendo el audio contra la preview de Deezer. El modo sin conexión quedó
+evaluado y sin implementar (plan en el documento).
+
 ### Estado actual (última actualización: 2026-11-22, actualizador)
 
 **1.3.0 publicada. Actualizador de la app implementado para la 1.4.0** (avisa de versión nueva y la

@@ -125,6 +125,21 @@ class YtSearchMatcher {
   /// master, pero sí que lo subió el artista.
   static const int officialChannelBonus = 60;
 
+  /// Videos verificados como otra grabación que el matcher no puede distinguir
+  /// por metadatos (ronda 14). Se descartan siempre.
+  ///
+  /// Solo entra un video comprobado **escuchándolo o midiendo su audio**: se
+  /// alinea contra la preview de Deezer (el master) y se resta; con el master
+  /// queda < 1 % de residuo, con otra grabación casi todo. Ver
+  /// `docs/fases/correcciones_r14.md`. Es la salida para los casos sueltos en
+  /// los que una regla general rompería otras canciones.
+  static const Set<String> knownWrongVideoIds = {
+    // "Hotline Bling" de Drake: instrumental en el canal oficial "Drake",
+    // titulado "Drake - Hotline Bling (Explicit)", con la duración exacta
+    // (267 s) y la descripción del sello. Le ganaba al master por eso.
+    'yR2R0N-YWmE',
+  };
+
   /// C1: mínimo de solapamiento de tokens entre el título esperado (Deezer) y
   /// el título del candidato para que este ni siquiera entre a puntuarse.
   /// Antes `title` se recibía como parámetro pero no se usaba en ninguna
@@ -229,9 +244,18 @@ class YtSearchMatcher {
   /// recall (no penaliza que el candidato tenga texto de más, como el nombre
   /// del canal repetido) — eso es ruido normal de YouTube, no una señal de
   /// canción equivocada.
-  static double _titleOverlap(String expectedTitle, String candidateTitleNorm) {
-    final expectedTokens = _tokens(norm(_coreTitle(expectedTitle))).toSet();
-    if (expectedTokens.isEmpty) return 100;
+  static double _titleOverlap(String expectedTitle, String candidateTitleNorm, String candidateTitleRaw) {
+    final core = _coreTitle(expectedTitle);
+    final expectedTokens = _tokens(norm(core)).toSet();
+    if (expectedTokens.isEmpty) {
+      // Ronda 14: un título hecho solo de signos ("???" de Danny Ocean) queda
+      // vacío al normalizar y antes contaba como 100 % para CUALQUIER
+      // candidato: ganaba "Me Rehúso", el master del mismo artista. Ahí el
+      // texto literal es lo único que identifica la canción.
+      final literal = core.trim();
+      if (literal.isEmpty) return 100;
+      return candidateTitleRaw.contains(literal) ? 100 : 0;
+    }
     final candidateTokens = _tokens(candidateTitleNorm).toSet();
     final matched = expectedTokens.where(candidateTokens.contains).length;
     return 100 * matched / expectedTokens.length;
@@ -315,6 +339,7 @@ class YtSearchMatcher {
       final raw = candidates[index];
       final vId = raw['videoId'] as String?;
       if (vId == null || vId.isEmpty) continue;
+      if (knownWrongVideoIds.contains(vId)) continue;
 
       final rawTitle = (raw['title'] as String?) ?? '';
       final rawAuthor = (raw['author'] as String?) ?? '';
@@ -334,7 +359,7 @@ class YtSearchMatcher {
       final normAuthor = norm(rawAuthor);
 
       // C1: requisito de aceptación, no un simple sumando.
-      final titleOverlap = _titleOverlap(title, normTitle);
+      final titleOverlap = _titleOverlap(title, normTitle, rawTitle);
       if (titleOverlap < (relaxed ? _relaxedTitleOverlapPct : _minTitleOverlapPct)) continue;
 
       // Ronda 5: en YouTube Music el autor es quien INTERPRETA la canción.

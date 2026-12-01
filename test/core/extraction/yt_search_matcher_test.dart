@@ -1146,4 +1146,36 @@ void main() {
     });
   });
 });
+
+  group('Ronda 14: versiones equivocadas con candidatos reales', () {
+    final data = jsonDecode(File('test/fixtures/yt_versions/r14_candidates.json').readAsStringSync())
+        as Map<String, dynamic>;
+    List<Map<String, dynamic>> cands(String q, String key) =>
+        (data[q][key] as List).cast<Map<String, dynamic>>();
+
+    test('"???": un título de solo signos ya no acepta cualquier canción del artista', () {
+      final music = YtSearchMatcher.pickTopCandidates(cands('Danny Ocean ???', 'WEB_music'),
+          artist: 'Danny Ocean', title: '???', durationSec: 203, topN: 20);
+      expect(music, isEmpty, reason: 'YouTube Music no la trae: antes ganaba "Me Rehúso"');
+
+      final pool = [...cands('Danny Ocean ???', 'WEB_music'), ...cands('Danny Ocean ???', 'WEB_video')];
+      final top = YtSearchMatcher.pickTopCandidates(pool, artist: 'Danny Ocean', title: '???', durationSec: 203, topN: 20);
+      expect(top.first.videoId, '-qcrwsIJ9Yw', reason: 'Danny Ocean - ??? (Visualizer), canal oficial');
+      expect(top.every((c) => c.title.contains('???')), isTrue);
+    });
+
+    test('un título con letras sigue comparándose por palabras (sin cambios)', () {
+      final top = YtSearchMatcher.pickTopCandidates(cands('Danny Ocean ???', 'WEB_video'),
+          artist: 'Danny Ocean', title: 'Me Rehúso', durationSec: 206);
+      expect(top.first.title, contains('Me Rehúso'));
+    });
+
+    test('Hotline Bling: el instrumental del canal oficial queda fuera y gana el master', () {
+      final top = YtSearchMatcher.pickTopCandidates(cands('Drake Hotline Bling', 'WEB_video_2026_12_01'),
+          artist: 'Drake', title: 'Hotline Bling', durationSec: 267, topN: 20);
+      expect(top.map((c) => c.videoId), isNot(contains('yR2R0N-YWmE')));
+      // Verificado contra la preview de Deezer: residuo < 1 % (es el master).
+      expect(top.first.videoId, 'zt6aRKpf9T4');
+    });
+  });
 }

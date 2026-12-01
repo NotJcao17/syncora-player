@@ -46,6 +46,7 @@ import '../utils/connectivity_service.dart';
 import '../utils/startup_retry.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/offline_banner.dart';
+import 'tab_scroll_to_top.dart';
 import '../widgets/playlist_cover_widget.dart';
 import '../updates/app_update_service.dart';
 import '../updates/app_update_sheet.dart';
@@ -354,6 +355,14 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   void _onItemTapped(int index) {
     ref.read(isLyricsOpenProvider.notifier).state = false;
+    // Ronda 14: tocar la pestaña en la que ya se está, en su raíz, sube la
+    // pantalla hasta arriba. Desde una subpantalla (una playlist abierta) el
+    // toque sigue volviendo a la raíz, como siempre.
+    const roots = ['/', '/search', '/library'];
+    if (index == _calculateSelectedIndex() && widget.location == roots[index]) {
+      notifyTabRetap(ref, index);
+      return;
+    }
     switch (index) {
       case 0:
         context.go('/');

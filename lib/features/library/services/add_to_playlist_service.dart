@@ -156,6 +156,83 @@ class AddToPlaylistsResult {
   }
 }
 
+/// Quita [track] de [playlist] (ronda 14: desmarcar en "Agregar a playlist").
+///
+/// Quita todas las filas que son la misma canción con el criterio del
+/// selector (mismo id, o mismo título y artista), primero en la nube y luego
+/// en local (Pitfall #28). La nube borra por `track_id` (Pitfall #30): aquí se
+/// quieren quitar todas las copias, así que local y nube coinciden. Si la
+/// nube falla (sin red) no se toca la copia local y devuelve `false`.
+Future<bool> removeTrackFromPlaylistSynced({
+  required PlaylistDao dao,
+  required SupabasePlaylistRepository repo,
+  required Playlist playlist,
+  required SyncoraTrack track,
+}) async {
+  final trackIdInt = int.tryParse(track.id) ?? track.id.hashCode.abs();
+  final rows = await dao.songEntriesInPlaylist(playlist.id, trackIdInt, title: track.title, artist: track.artist);
+  if (rows.isEmpty) return true;
+  final remoteId = playlist.remoteId;
+  if (remoteId != null) {
+    try {
+      await repo.removeTracksFromPlaylist(remoteId, rows.map((r) => r.trackId).toSet().toList());
+    } catch (_) {
+      return false;
+    }
+  }
+  for (final row in rows) {
+    await dao.removeTrackEntry(row.id);
+  }
+  return true;
+}
+
+/// Qué pasó al confirmar el selector: lo agregado y lo quitado.
+class PlaylistChangesResult {
+  PlaylistChangesResult(this.add, {this.removed = const [], this.removeFailed = const []});
+
+  final AddToPlaylistsResult add;
+  final List<Playlist> removed;
+  final List<Playlist> removeFailed;
+
+  String get message {
+    final parts = <String>[];
+    final addMsg = add.message;
+    if (addMsg.isNotEmpty) parts.add(addMsg);
+    if (removed.length == 1) {
+      parts.add('Quitada de "${removed.single.title}"');
+    } else if (removed.length > 1) {
+      parts.add('Quitada de ${removed.length} playlists');
+    }
+    if (removeFailed.isNotEmpty) {
+      parts.add(removeFailed.length == 1
+          ? 'No se pudo quitar de "${removeFailed.single.title}" (revisa tu conexión)'
+          : 'No se pudo quitar de ${removeFailed.length} playlists (revisa tu conexión)');
+    }
+    return parts.join('. ');
+  }
+}
+
+/// Aplica lo elegido en el selector: agrega a [toAdd] y quita de [toRemove].
+Future<PlaylistChangesResult> applyPlaylistChangesSynced({
+  required PlaylistDao dao,
+  required SupabasePlaylistRepository repo,
+  required List<Playlist> toAdd,
+  required List<Playlist> toRemove,
+  required SyncoraTrack track,
+  required List<SyncoraArtistRef> contributors,
+}) async {
+  final added = toAdd.isEmpty
+      ? AddToPlaylistsResult()
+      : await addTrackToPlaylistsSynced(dao: dao, repo: repo, playlists: toAdd, track: track, contributors: contributors);
+  final removed = <Playlist>[];
+  final failed = <Playlist>[];
+  for (final pl in toRemove) {
+    final ok = await removeTrackFromPlaylistSynced(dao: dao, repo: repo, playlist: pl, track: track);
+    (ok ? removed : failed).add(pl);
+  }
+  return PlaylistChangesResult(added, removed: removed, removeFailed: failed);
+}
+
 /// Agrega [track] a cada una de [playlists], una tras otra. Una que falle no
 /// detiene a las demás.
 Future<AddToPlaylistsResult> addTrackToPlaylistsSynced({

@@ -726,6 +726,11 @@ class SyncoraPlayerController extends ChangeNotifier {
     // Suena algo otra vez: la pausa anterior ya no describe ningún estado
     // vigente (ver [pause] / [lastPauseWasUserInitiated]).
     _lastPauseWasUserInitiated = false;
+    // Ronda 14: se está preparando otra pista (setQueue, siguiente...) y esa
+    // carga ya termina en play. Reanudar el motor aquí hacía sonar una
+    // fracción de segundo la pista anterior, que seguía cargada en pausa hasta
+    // el `stop()` de la carga nueva.
+    if (_preparingPlaybackGeneration != null) return;
     if (_nothingLoaded) {
       await playCurrent();
     } else {
