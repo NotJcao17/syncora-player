@@ -130,5 +130,10 @@ la lista fija alcanza.
 - Android: el selector de playlists desde el "+" (quitar, agregar y quitar a la vez, sin red), play
   de una playlist con otra canción en pausa (no debe oírse la anterior), tocar Inicio y Biblioteca
   estando ahí, "???" y "Hotline Bling".
-- Android Auto en el DHU **con la app cerrada** (forzar cierre antes de conectar).
+- ~~Android Auto en el DHU con la app cerrada~~ **Verificado el 2026-12-01** (APK de release): con
+  la app cerrada, Android Auto arrancó el proceso por el servicio, el aviso salió sin error y se ven
+  las pestañas Inicio (Escuchado recientemente, con portadas), Biblioteca y Descargas, y el botón de
+  búsqueda. Ojo al probar: si el DHU se cierra de golpe, el servidor de unidad principal del teléfono
+  se apaga y hay que volver a iniciarlo; y el DHU no recibe clics por `PostMessage` ni comandos si
+  se le redirige la entrada (el teléfono corta con "io error").
 - PC: selector de playlists, play de playlist con otra en pausa.
