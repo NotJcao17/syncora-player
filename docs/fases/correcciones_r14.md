@@ -37,6 +37,12 @@ equivocadas del matcher.
    controlador (en móvil la toman sola; en PC Biblioteca es la barra lateral y no aplica). Test:
    `tab_scroll_to_top_test.dart`.
 
+4. **Wrapped: un título de una sola palabra larga se partía letra a letra** ("Cienciaficció / n"
+   en la tarjeta de canciones). `wordFitScale` (`wrapped_screen.dart`) achica la letra de los
+   títulos de las tarjetas de artistas y canciones hasta que la palabra más larga quepa (mínimo
+   70 %); el nombre nunca se cambia. Test en `wrapped_card_test.dart` ("palabras largas").
+   `tool/promo_wrapped.dart` genera las tarjetas de publicidad con la misma `WrappedCard`.
+
 ## Android Auto en un coche real
 
 **Síntoma:** con "Fuentes desconocidas" activado, en el coche no aparecía nuestra pantalla. En el

@@ -118,4 +118,54 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  // Ronda 14: un título de una sola palabra larga ("Cienciaficción") no cabía
+  // en la columna y se partía letra a letra. Se achica la letra en su lugar.
+  group('palabras largas', () {
+    const estilo = TextStyle(fontSize: 11);
+
+    test('si la palabra cabe no se achica', () {
+      expect(wordFitScale(text: 'Runaway Baby', style: estilo, maxWidth: 200), 1);
+    });
+
+    test('si no cabe se achica justo para que quepa', () {
+      final scale = wordFitScale(text: 'Inolvidables', style: estilo, maxWidth: 109);
+      expect(scale, lessThan(1));
+      final painter = TextPainter(
+        text: TextSpan(text: 'Inolvidables', style: estilo.copyWith(fontSize: 11 * scale)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      expect(painter.width, lessThanOrEqualTo(109));
+      painter.dispose();
+    });
+
+    test('no baja del mínimo', () {
+      expect(wordFitScale(text: 'Supercalifragilisticoespialidoso', style: estilo, maxWidth: 40), 0.7);
+    });
+
+    testWidgets('en la tarjeta de canciones la palabra queda en una línea', (tester) async {
+      await pintar(
+        tester,
+        WrappedCardData(
+          eyebrow: 'Tus canciones · 12 meses',
+          colors: const [Color(0xFFDB2777), Color(0xFF6D28D9)],
+          layout: WrappedLayout.trackShowcase,
+          tracks: const [
+            WrappedItem(title: 'Guns for Hands', subtitle: 'Twenty One Pilots'),
+            WrappedItem(title: 'Runaway Baby'),
+            WrappedItem(title: 'Inolvidables'),
+            WrappedItem(title: 'Qué Más Quieres'),
+            WrappedItem(title: 'Born With a Broken Heart'),
+          ],
+        ),
+        500,
+      );
+      expect(tester.takeException(), isNull);
+      final text = tester.widget<Text>(find.text('Inolvidables'));
+      final fontSize = text.style!.fontSize!;
+      expect(fontSize, lessThan(11));
+      // Una sola línea: alto de una línea con `height: 1.2`.
+      expect(tester.getSize(find.text('Inolvidables')).height, lessThan(fontSize * 1.2 * 1.5));
+    });
+  });
 }

@@ -37,7 +37,7 @@ const _artists = [
 const _tracks = [
   WrappedItem(title: 'Guns for Hands', subtitle: 'Twenty One Pilots', imageUrl: '$_dz/cover/b44fcb9ab89663fa6a965958cc48b177/1000x1000-000000-80-0-0.jpg'),
   WrappedItem(title: 'Runaway Baby', subtitle: 'Bruno Mars', imageUrl: '$_dz/cover/5b59dc18e109515420f8237719bd2186/1000x1000-000000-80-0-0.jpg'),
-  WrappedItem(title: 'Ciencia Ficción', subtitle: 'NSQK', imageUrl: '$_dz/cover/ffeab32f192f2852f0396ee45c989b06/1000x1000-000000-80-0-0.jpg'),
+  WrappedItem(title: 'Cienciaficción', subtitle: 'NSQK', imageUrl: '$_dz/cover/ffeab32f192f2852f0396ee45c989b06/1000x1000-000000-80-0-0.jpg'),
   WrappedItem(title: 'Qué Más Quieres', subtitle: 'The Warning', imageUrl: '$_dz/cover/fec4f5e59403168725e9805a4ef9d90b/1000x1000-000000-80-0-0.jpg'),
   WrappedItem(title: 'Born With a Broken Heart', subtitle: 'Damiano David', imageUrl: '$_dz/cover/c108930dc8677d33bd7924b00c0d789f/1000x1000-000000-80-0-0.jpg'),
 ];

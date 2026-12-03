@@ -993,11 +993,9 @@ class WrappedCard extends StatelessWidget {
               radius: heroRadius,
             ),
             const SizedBox(height: 12),
-            Text(
+            _WordFitText(
               first.title,
               maxLines: 2,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 23,
@@ -1046,11 +1044,9 @@ class WrappedCard extends StatelessWidget {
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          Text(
+                          _WordFitText(
                             rest[i].title,
                             maxLines: 2,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 11,
@@ -1065,6 +1061,71 @@ class WrappedCard extends StatelessWidget {
               ],
             ),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// Factor para achicar la letra cuando una palabra sola no cabe en el ancho.
+///
+/// Un título de una palabra larga ("Cienciaficción") no cabe en la columna
+/// de las tarjetas de artistas y canciones, y Flutter lo partía letra a letra
+/// ("Cienciaficció / n"). Ahora se achica la letra hasta que la palabra más
+/// larga quepa entera, sin bajar de [minScale]; pasado eso se parte, que es
+/// mejor que una letra ilegible. Los nombres nunca se cambian: solo el tamaño.
+@visibleForTesting
+double wordFitScale({
+  required String text,
+  required TextStyle style,
+  required double maxWidth,
+  TextScaler textScaler = TextScaler.noScaling,
+  double minScale = 0.7,
+}) {
+  if (!maxWidth.isFinite || maxWidth <= 0) return 1;
+  var widest = 0.0;
+  for (final word in text.split(RegExp(r'\s+'))) {
+    if (word.isEmpty) continue;
+    final painter = TextPainter(
+      text: TextSpan(text: word, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    if (painter.width > widest) widest = painter.width;
+    painter.dispose();
+  }
+  if (widest <= maxWidth) return 1;
+  // 2 % de margen: el ancho del texto no escala exactamente lineal con el
+  // tamaño de letra (redondeos del trazado).
+  return (maxWidth / widest * 0.98).clamp(minScale, 1.0);
+}
+
+/// Texto centrado de hasta [maxLines] líneas que achica la letra si una
+/// palabra no cabe entera (ver [wordFitScale]).
+class _WordFitText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final int maxLines;
+
+  const _WordFitText(this.text, {required this.style, required this.maxLines});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        final scale = wordFitScale(
+          text: text,
+          style: DefaultTextStyle.of(context).style.merge(style),
+          maxWidth: c.maxWidth,
+          textScaler: MediaQuery.textScalerOf(context),
+        );
+        return Text(
+          text,
+          maxLines: maxLines,
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+          style: style.copyWith(fontSize: style.fontSize! * scale),
         );
       },
     );
