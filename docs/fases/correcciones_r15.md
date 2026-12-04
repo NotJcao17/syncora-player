@@ -27,9 +27,16 @@ pasa al pasar de una canción a otra mientras suena música.
   cerrar la ventana destruye el reproductor, que espera a su hilo de red. Encajaría con el síntoma
   de PC; sin confirmar.
 
-**Experimento en curso:** `stale_session.mjs` (en el scratchpad de la sesión) carga el motor real
-en Node, deja una sesión abierta y cada 20 min durante ~5 h extrae con la sesión vieja y con una
-nueva, y prueba la URL. Si la vieja empieza a fallar, la causa es la sesión.
+**Experimento (2026-12-04, descarta la sesión vieja):** se cargó el motor real en Node, se dejó
+una sesión abierta y cada 20 min durante 5 h (16 rondas) se extrajo con esa sesión y con una nueva,
+probando la URL. La sesión vieja **nunca falló**: ANDROID y ANDROID_VR extrajeron siempre y la URL
+respondió 206; WEB falla en las dos por igual ("The page needs to be reloaded"), como ya se sabía.
+Las que fallaron fueron sesiones **nuevas** (rondas 9 y 14: "not a bot" en los tres clientes), así
+que renovar la sesión al volver a la app no arreglaría nada y podría empeorarlo. Lo que el
+experimento no reproduce: un proceso suspendido por el sistema, ni un cambio de red (Wi-Fi ↔ datos)
+mientras la app estaba en segundo plano. La red del puente sí tiene techo (Dio, 15 s de conexión y
+de lectura), así que una petición colgada para siempre tampoco encaja. Queda esperar el registro de
+diagnóstico de la próxima vez que pase.
 
 **Registro de diagnóstico (nuevo):** `lib/core/diagnostics/diagnostic_log.dart` guarda en un
 archivo lo que hacen el reproductor y el motor (sin peticiones de red sueltas ni URLs de audio) y
