@@ -60,3 +60,35 @@ class _TabScrollToTopState extends ConsumerState<TabScrollToTop> {
     return widget.builder(context, _controller);
   }
 }
+
+/// Doble toque en "Buscar" de la barra inferior (móvil): abre el buscador con
+/// el teclado listo. Guarda cuándo se pidió para que la pantalla de búsqueda
+/// lo atienda aunque el segundo toque llegue antes de que termine de montarse.
+final searchFocusRequestProvider = StateProvider<DateTime?>((ref) => null);
+
+/// Dos toques a "Buscar" más juntos que esto cuentan como doble toque.
+const Duration kSearchDoubleTapWindow = Duration(milliseconds: 450);
+
+/// Recuerda los toques a la barra inferior y avisa [searchFocusRequestProvider]
+/// cuando dos seguidos caen en "Buscar". El primer toque no espera a ver si
+/// viene otro: navega en el acto, como siempre.
+class MobileNavTapTracker {
+  MobileNavTapTracker({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
+  int? _lastTab;
+  DateTime? _lastAt;
+
+  /// `true` si este toque completa un doble toque en "Buscar".
+  bool register(int tab) {
+    final now = _clock();
+    final isDouble = tab == AppTab.search &&
+        _lastTab == AppTab.search &&
+        _lastAt != null &&
+        now.difference(_lastAt!) <= kSearchDoubleTapWindow;
+    // Tras un doble toque se empieza de cero: un tercer toque no es otro doble.
+    _lastTab = isDouble ? null : tab;
+    _lastAt = isDouble ? null : now;
+    return isDouble;
+  }
+}

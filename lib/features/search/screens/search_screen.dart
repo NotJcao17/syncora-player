@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/layout/tab_scroll_to_top.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/connectivity_service.dart';
@@ -40,6 +41,7 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
 
   final List<Map<String, dynamic>> _filters = const [
     {'name': 'Todo', 'type': DeezerSearchType.all},
@@ -70,9 +72,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    // El doble toque en "Buscar" puede llegar antes de que esta pantalla
+    // termine de montarse: si se pidió hace nada, se atiende al aparecer.
+    final requested = ref.read(searchFocusRequestProvider);
+    if (requested != null && DateTime.now().difference(requested) < const Duration(seconds: 1)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusSearchField());
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  /// Doble toque en "Buscar" (móvil): teclado listo para escribir.
+  void _focusSearchField() {
+    if (!mounted) return;
+    _searchFocus.requestFocus();
   }
 
   // En desktop es una ventana central (Dialog) — nada de sheet arrastrable
@@ -159,6 +179,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final searchState = ref.watch(searchProvider);
     final searchNotifier = ref.read(searchProvider.notifier);
     final isDesktop = MediaQuery.sizeOf(context).width >= 768;
+    ref.listen<DateTime?>(searchFocusRequestProvider, (prev, next) {
+      if (next != null && next != prev) _focusSearchField();
+    });
     // 7.I: la búsqueda por letra necesita el JWT del usuario -- se oculta
     // sin cuenta (D-24), no solo se deshabilita.
 
@@ -305,6 +328,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _searchController,
+                  focusNode: _searchFocus,
                   onChanged: (val) => searchNotifier.setQuery(val),
                   style: const TextStyle(color: AppTheme.primary, fontWeight: FontWeight.w600),
                   decoration: InputDecoration(

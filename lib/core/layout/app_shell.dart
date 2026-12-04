@@ -353,6 +353,18 @@ class _AppShellState extends ConsumerState<AppShell> {
     return 0; // Default: Home '/'
   }
 
+  final MobileNavTapTracker _mobileNavTaps = MobileNavTapTracker();
+
+  /// Barra inferior del móvil: igual que [_onItemTapped], y además un doble
+  /// toque en "Buscar" abre el buscador con el teclado.
+  void _onMobileItemTapped(int index) {
+    final isDoubleSearchTap = _mobileNavTaps.register(index);
+    _onItemTapped(index);
+    if (isDoubleSearchTap) {
+      ref.read(searchFocusRequestProvider.notifier).state = DateTime.now();
+    }
+  }
+
   void _onItemTapped(int index) {
     ref.read(isLyricsOpenProvider.notifier).state = false;
     // Ronda 14: tocar la pestaña en la que ya se está, en su raíz, sube la
@@ -506,7 +518,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 const MiniPlayer(),
                 _MobileNavBar(
                   selectedIndex: selectedIndex,
-                  onItemTapped: _onItemTapped,
+                  onItemTapped: _onMobileItemTapped,
                   hasTrack: hasTrack,
                   bottomInset: paddingBottom,
                 ),
