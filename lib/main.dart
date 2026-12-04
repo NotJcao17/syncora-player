@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
@@ -13,6 +14,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:background_downloader/background_downloader.dart';
 import 'app.dart';
 import 'core/cache/cover_cache_service.dart';
+import 'core/diagnostics/diagnostic_log.dart';
 import 'core/images/custom_image_service.dart';
 import 'core/settings/app_settings_store.dart';
 import 'core/storage/legacy_documents_migration.dart';
@@ -157,6 +159,8 @@ Future<SyncoraDatabase?> _reconcileLocalDataOwner(
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Ronda 15: registro de diagnóstico del reproductor (no bloquea el arranque).
+  unawaited(DiagnosticLog.init());
 
   // Edge-to-edge transparent status bar y navigation bar en Android y tema oscuro
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

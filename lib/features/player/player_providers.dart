@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:syncora_android/syncora_android.dart';
 
+import '../../core/diagnostics/diagnostic_log.dart';
 import '../../core/extraction/extraction_provider.dart';
 import '../../core/settings/app_settings_store.dart';
 import '../../core/utils/connectivity_service.dart';
@@ -109,6 +110,18 @@ final syncoraPlayerControllerProvider =
   );
 
   controller.init();
+
+  // Ronda 15: lo que hace el reproductor y el motor de extracción queda en el
+  // registro de diagnóstico (en release no se veía en ningún lado).
+  final diagSubs = [
+    controller.onLogMessage.listen(DiagnosticLog.add),
+    extractionService.onLogMessage.listen(DiagnosticLog.add),
+  ];
+  ref.onDispose(() {
+    for (final s in diagSubs) {
+      s.cancel();
+    }
+  });
 
   if (!kIsWeb && Platform.isWindows && !_isTestEnv) {
     try {
