@@ -11,6 +11,7 @@ import 'engine/engine_bundle.dart';
 import 'models/extraction_request.dart';
 import 'models/extraction_result.dart';
 import 'retry_policy.dart';
+import 'stream_url_probe.dart';
 import 'youtube_session_refresher.dart';
 import 'yt_search_matcher.dart';
 
@@ -277,6 +278,7 @@ class ExtractionIsolate {
 
     final fetchBridge = DartFetchBridge();
     final retryPolicy = RetryPolicy();
+    final urlProbe = StreamUrlProbe();
 
     JavascriptRuntime? jsRuntime;
     Timer? pendingJobTimer;
@@ -462,6 +464,7 @@ class ExtractionIsolate {
                 sendLog: sendLog,
                 clients: loadReport.clients,
                 sessionRefresher: sessionRefresher,
+                urlProbe: urlProbe,
               ));
         }
         initMessage.mainSendPort.send(result);
@@ -503,6 +506,7 @@ class ExtractionIsolate {
     required void Function(String) sendLog,
     List<String> clients = kDefaultEngineClients,
     YoutubeSessionRefresher? sessionRefresher,
+    StreamUrlProbe? urlProbe,
   }) async {
     final videoId = request.videoId.trim();
 
@@ -542,6 +546,7 @@ class ExtractionIsolate {
           sendLog: sendLog,
           clients: clients,
           sessionRefresher: sessionRefresher,
+          urlProbe: urlProbe,
         );
       }
 
@@ -786,6 +791,7 @@ class ExtractionIsolate {
             sendLog: sendLog,
             clients: clients,
             sessionRefresher: sessionRefresher,
+            urlProbe: urlProbe,
           );
           if (result is ExtractionSuccess) {
             _resolvedMatchCache[videoId] = candidate.videoId;
@@ -836,6 +842,7 @@ class ExtractionIsolate {
               sendLog: sendLog,
               clients: clients,
               sessionRefresher: sessionRefresher,
+              urlProbe: urlProbe,
             );
             if (result is ExtractionSuccess) {
               _resolvedMatchCache[videoId] = candidate.videoId;
@@ -915,6 +922,9 @@ class ExtractionIsolate {
     // que tras el bloqueo de ANDROID el error final era ese: la canción se
     // daba por no encontrada (salto) y la sesión nunca se renovaba (H-R9-2).
     String? ipBlockJsError;
+    // Ronda 15: errores de cada cliente, para ver si fue la sesión (y no el
+    // video) la que no dio audio.
+    final clientErrors = <String>[];
 
     for (final client in clients) {
       sendLog('[IsolateJS] Probando cliente Innertube: $client para videoId: ${request.videoId}...');
@@ -929,17 +939,29 @@ class ExtractionIsolate {
 
         if (evalResult != null) {
           if (evalResult['url'] != null) {
-            sendLog('[IsolateJS] Extracción exitosa con cliente: $client!');
-            retryPolicy.reset(request.videoId);
             final rawUrl = evalResult['url'];
             final String streamUrl = rawUrl is Map ? (rawUrl['url']?.toString() ?? rawUrl.toString()) : rawUrl.toString();
+            final headers = Map<String, String>.from(evalResult['headers'] ?? {});
+            // Ronda 15: una URL que YouTube rechaza haría fallar al
+            // reproductor; se prueba y, si la rechaza, se sigue con el
+            // siguiente cliente como si este hubiera fallado.
+            final probe = urlProbe == null ? null : await urlProbe.probe(streamUrl, headers);
+            if (probe != null && probe.outcome == StreamProbeOutcome.rejected) {
+              lastJsError = '$kUrlRejectedMarker (HTTP ${probe.status}, cliente $client)';
+              clientErrors.add(lastJsError);
+              sendLog('[IsolateJS] Cliente $client dio una URL que YouTube rechaza (HTTP ${probe.status}).');
+              continue;
+            }
+            sendLog('[IsolateJS] Extracción exitosa con cliente: $client!');
+            retryPolicy.reset(request.videoId);
             return ExtractionSuccess(
               requestId: request.requestId,
               streamUrl: streamUrl,
-              headers: Map<String, String>.from(evalResult['headers'] ?? {}),
+              headers: headers,
             );
           } else if (evalResult['error'] != null) {
             lastJsError = evalResult['error'].toString();
+            clientErrors.add(lastJsError);
             if (_isIpBlockError(lastJsError)) ipBlockJsError ??= lastJsError;
             sendLog('[IsolateJS] Cliente $client falló de forma controlada: $lastJsError');
             // Ronda 10: el video solo trae una muestra sin audio real. Otro
@@ -950,6 +972,7 @@ class ExtractionIsolate {
         }
       } catch (e) {
         lastJsError = e.toString();
+        clientErrors.add(lastJsError);
         if (_isIpBlockError(lastJsError)) ipBlockJsError ??= lastJsError;
         sendLog('[IsolateJS] Excepción en cliente $client: $e');
       }
@@ -973,6 +996,24 @@ class ExtractionIsolate {
         sendLog: sendLog,
         clients: clients,
         sessionRefresher: sessionRefresher,
+        urlProbe: urlProbe,
+      );
+    }
+
+    // Ronda 15: YouTube a veces le niega el audio al cliente ANDROID en una
+    // sesión entera, sin decir por qué, y el respaldo (ANDROID_VR) da URLs que
+    // rechaza. Reiniciar la app (sesión nueva) lo arreglaba: se hace aquí, con
+    // el mismo enfriamiento que el "not a bot".
+    if (looksLikeSessionRefusal(clientErrors) && (sessionRefresher?.refreshIfAllowed() ?? false)) {
+      sendLog('[IsolateJS] La sesión de YouTube no da audio: se renueva y se reintenta ${request.videoId}.');
+      return _processExtraction(
+        request: request,
+        jsRuntime: jsRuntime,
+        retryPolicy: retryPolicy,
+        sendLog: sendLog,
+        clients: clients,
+        sessionRefresher: sessionRefresher,
+        urlProbe: urlProbe,
       );
     }
 
@@ -992,6 +1033,7 @@ class ExtractionIsolate {
           sendLog: sendLog,
           clients: clients,
           sessionRefresher: sessionRefresher,
+          urlProbe: urlProbe,
         );
       }
       sendLog('[IsolateJS] Guard 403: Pausando reproductor. No se pudo extraer la URL.');
@@ -1060,6 +1102,25 @@ class ExtractionIsolate {
   /// clientes: el bloqueo de la IP manda sobre el resto (ronda 10).
   @visibleForTesting
   static String decisiveClientError(String lastError, String? ipBlockError) => ipBlockError ?? lastError;
+
+  /// Ronda 15: marca del error de un cliente cuya URL rechazó YouTube.
+  static const String kUrlRejectedMarker = 'URL rechazada por YouTube';
+
+  /// Ronda 15: `true` si ningún cliente dio audio por culpa de la sesión y no
+  /// del video: alguno dio una URL que YouTube rechaza, o contestó "Streaming
+  /// data not available" sin motivo. Con motivo (edad, región, "not a bot",
+  /// "page needs to be reloaded" de WEB) es otra cosa.
+  @visibleForTesting
+  static bool looksLikeSessionRefusal(List<String> clientErrors) {
+    for (final error in clientErrors) {
+      if (error.startsWith(kUrlRejectedMarker)) return true;
+      final firstLine = error.split('\n').first.trim();
+      if (firstLine == 'Error: Streaming data not available' || firstLine == 'Streaming data not available') {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// El video solo trae una muestra sin audio real (ronda 10, `glue.js`).
   static bool _isSampleOnlyError(String errorText) => errorText.toLowerCase().contains('audio real: muestra');

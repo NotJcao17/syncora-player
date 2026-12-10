@@ -30,6 +30,21 @@ class JustAudioEngine implements AudioEngine {
 
   AudioEngineState _state = AudioEngineState.initial;
 
+  /// Ronda 15: YouTube frena a ~32 KB/s una petición de audio sin cabecera
+  /// `Range` y sirve el archivo entero en una fracción de segundo con
+  /// `bytes=0-` (medido con el cliente VISIONOS). ExoPlayer no manda `Range`
+  /// al empezar desde el segundo 0, así que se le da por defecto; al adelantar
+  /// ExoPlayer pone la suya encima. Solo para URLs de YouTube.
+  ///
+  /// En Windows no hace falta (mpv siempre manda `Range`) y fijarla ahí
+  /// rompería adelantar: mpv no pone la suya si ya hay una.
+  static Map<String, String> withYoutubeRange(String url, Map<String, String> headers) {
+    final host = Uri.tryParse(url)?.host ?? '';
+    if (!host.endsWith('googlevideo.com')) return headers;
+    if (headers.keys.any((k) => k.toLowerCase() == 'range')) return headers;
+    return {...headers, 'Range': 'bytes=0-'};
+  }
+
   JustAudioEngine() {
     // playerStateStream entrega (playing, processingState) juntos.
     _player.playerStateStream.listen(_onPlayerState);
@@ -90,7 +105,7 @@ class JustAudioEngine implements AudioEngine {
     _emit(_state.copyWith(processingState: AudioProcessingState.loading));
     final source = AudioSource.uri(
       Uri.parse(url),
-      headers: headers ?? const {},
+      headers: withYoutubeRange(url, headers ?? const {}),
     );
     await _player.setVolume(_state.volume.clamp(0.0, 1.0));
     await _player.setAudioSource(source, initialPosition: initialPosition);

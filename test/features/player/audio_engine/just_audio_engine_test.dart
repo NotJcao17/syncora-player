@@ -191,4 +191,24 @@ void main() {
     await sub.cancel();
     engine.dispose();
   });
+
+  group('withYoutubeRange (ronda 15)', () {
+    const yt = 'https://rr3---sn-x.googlevideo.com/videoplayback?itag=140&clen=3276333';
+
+    test('a una URL de YouTube le agrega Range desde el inicio', () {
+      expect(
+        JustAudioEngine.withYoutubeRange(yt, const {'User-Agent': 'ua'}),
+        {'User-Agent': 'ua', 'Range': 'bytes=0-'},
+      );
+    });
+
+    test('no pisa una Range que ya venga', () {
+      expect(JustAudioEngine.withYoutubeRange(yt, const {'range': 'bytes=5-'}), {'range': 'bytes=5-'});
+    });
+
+    test('otras URLs (previews de Deezer) quedan igual', () {
+      const deezer = 'https://cdnt-preview.dzcdn.net/api/1/1/a/b/c/0/abc.mp3';
+      expect(JustAudioEngine.withYoutubeRange(deezer, const {}), isEmpty);
+    });
+  });
 }

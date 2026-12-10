@@ -524,7 +524,7 @@ void main() {
     test('4b. Ronda 8: el aviso de pausa por bloqueo es legible, sin el error técnico', () {
       final bot = SyncoraPlayerController.friendlyPauseMessage(
         ExtractionError.rateLimited,
-        "No se pudo extraer la URL con clientes ([ANDROID, ANDROID_VR, WEB]). Detalle: Error: "
+        "No se pudo extraer la URL con clientes ([VISIONOS, ANDROID, WEB]). Detalle: Error: "
         "Streaming data not available (LOGIN_REQUIRED: Sign in to confirm you're not a bot)",
       );
       expect(bot, contains('otra red'));

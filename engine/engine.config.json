@@ -1,4 +1,4 @@
 {
   "api": 1,
-  "clients": ["ANDROID", "ANDROID_VR", "WEB"]
+  "clients": ["VISIONOS", "ANDROID", "WEB"]
 }

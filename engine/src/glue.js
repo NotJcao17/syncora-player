@@ -9,6 +9,49 @@ if (globalThis.YouTubeJS && globalThis.YouTubeJS.Utils && globalThis.YouTubeJS.U
   try { globalThis.YouTubeJS.Utils.Log.setLevel(0); } catch(_) {}
 }
 
+// Ronda 15 (2026-12-09): YouTube dejó a ANDROID solo con SABR (formatos sin
+// URL) y las URLs de ANDROID_VR sirven solo el primer MB. VISIONOS (el
+// cliente por defecto de yt-dlp desde 2026.10) da URLs directas y completas
+// sin PoToken. youtubei.js 18.2.0 no lo conoce: se llama a /player a mano con
+// el visitorData de una sesión normal (sin él, YouTube pide "not a bot").
+var VISIONOS_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+var VISIONOS_CLIENT = {
+  clientName: 'VISIONOS',
+  clientVersion: '1.02',
+  deviceMake: 'Apple',
+  deviceModel: 'RealityDevice17,1',
+  userAgent: VISIONOS_UA,
+  osName: 'visionOS',
+  osVersion: '26.5.23O471',
+  hl: 'en'
+};
+
+async function fetchVisionOsPlayer(InnertubeClass, videoId) {
+  var base = globalThis._ytInstances.VISIONOS;
+  if (!base) {
+    base = await InnertubeClass.create({ client_type: 'WEB', retrieve_player: false });
+    globalThis._ytInstances.VISIONOS = base;
+  }
+  var ctx = base.session && base.session.context && base.session.context.client;
+  var visitorData = (ctx && ctx.visitorData) || '';
+  var client = Object.assign({}, VISIONOS_CLIENT, visitorData ? { visitorData: visitorData } : {});
+  var headers = {
+    'content-type': 'application/json',
+    'user-agent': VISIONOS_UA,
+    'x-youtube-client-name': '101',
+    'x-youtube-client-version': VISIONOS_CLIENT.clientVersion,
+    'origin': 'https://www.youtube.com'
+  };
+  if (visitorData) headers['x-goog-visitor-id'] = visitorData;
+  var res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+    method: 'POST',
+    headers: headers,
+    body: JSON.stringify({ context: { client: client }, videoId: videoId, contentCheckOk: true, racyCheckOk: true })
+  });
+  if (!res.ok) throw new Error('Request to /player (VISIONOS) failed with status code ' + res.status);
+  return { data: JSON.parse(await res.text()) };
+}
+
 globalThis.resetJsEngine = function() {
   globalThis._ytInstances = {};
   console.log('[JS] Instancias de Innertube reiniciadas.');
@@ -29,6 +72,35 @@ globalThis.extractVideo = function(videoId, client, jsRequestId, quality) {
         return;
       }
       
+      if (client === 'VISIONOS') {
+        var visionRes = await fetchVisionOsPlayer(InnertubeClass, videoId);
+        var visionData = visionRes.data || {};
+        var visionStreaming = visionData.streamingData;
+        if (!visionStreaming || (!visionStreaming.adaptiveFormats && !visionStreaming.formats)) {
+          var vps = visionData.playabilityStatus || {};
+          var vwhy = vps.status ? ' (' + vps.status + (vps.reason ? ': ' + vps.reason : '') + ')' : '';
+          throw new Error('Streaming data not available' + vwhy);
+        }
+        var visionFormats = (visionStreaming.adaptiveFormats || []).concat(visionStreaming.formats || []);
+        var visionAudio = visionFormats.filter(function(f) {
+          return f.url && f.mimeType && f.mimeType.indexOf('audio/mp4') === 0;
+        });
+        if (visionAudio.length === 0) throw new Error('Streaming data not available (VISIONOS sin audio mp4 con URL)');
+        var target = quality === 'low' ? 70000 : quality === 'medium' ? 128000 : null;
+        visionAudio.sort(function(a, b) {
+          if (target === null) return (b.bitrate || 0) - (a.bitrate || 0);
+          return Math.abs((a.bitrate || 0) - target) - Math.abs((b.bitrate || 0) - target);
+        });
+        var visionFormat = visionAudio[0];
+        console.log('[JS] VISIONOS: formato itag=' + visionFormat.itag + ', bitrate=' + visionFormat.bitrate + ' (calidad ' + quality + ')');
+        sendMessage('extractionResult', JSON.stringify({
+          requestId: jsRequestId,
+          url: visionFormat.url,
+          headers: { 'User-Agent': VISIONOS_UA }
+        }));
+        return;
+      }
+
       var yt = globalThis._ytInstances[client];
       if (!yt) {
         console.log('[JS] Creando nueva instancia Innertube para cliente: ' + client);

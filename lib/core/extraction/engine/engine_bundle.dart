@@ -16,7 +16,7 @@ const int kSupportedEngineApi = 1;
 /// Es la que estaba hardcodeada en `extraction_isolate.dart` antes de la
 /// Fase 8. Desde entonces el motor la publica en `SYNCORA_ENGINE.clients` y
 /// se puede cambiar por OTA (deuda anotada en `docs/fases/fase_1.md`).
-const List<String> kDefaultEngineClients = ['ANDROID', 'ANDROID_VR', 'WEB'];
+const List<String> kDefaultEngineClients = ['VISIONOS', 'ANDROID', 'WEB'];
 
 enum EngineSource {
   /// El que viene dentro del APK/EXE (`assets/js/syncora_engine.js`).

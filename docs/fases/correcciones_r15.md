@@ -38,6 +38,44 @@ mientras la app estaba en segundo plano. La red del puente sí tiene techo (Dio,
 de lectura), así que una petición colgada para siempre tampoco encaja. Queda esperar el registro de
 diagnóstico de la próxima vez que pase.
 
+**Causa (2026-12-09, con el fallo activo en el teléfono; registro + logcat + pruebas en Node):**
+cambio externo de YouTube, no de la 1.4.1.
+1. **ANDROID ya no da URLs**: `/player` contesta `OK` pero solo con SABR (`serverAbrStreamingUrl`,
+   formatos sin `url`), también con su versión actual (21.26.364). El motor lo reporta como
+   "Streaming data not available" **sin motivo**. Al principio salía en unas sesiones y en otras no
+   (reiniciar la app a veces lo arreglaba); el 2026-12-09 ya salía en todas.
+2. **ANDROID_VR "extrae", pero sus URLs solo sirven el primer MB**: `bytes=0-1048575` da 206;
+   sin `Range`, con `bytes=0-` o con cualquier trozo pasado el primer MB, 403. ExoPlayer fallaba
+   con `Response code: 403`, se pedía otra URL igual de inútil y la canción se saltaba. yt-dlp lo
+   documenta: desde 2026-08-17 todos los formatos de ANDROID_VR 1.65.10 dan 403 sin PoToken.
+3. Ningún otro cliente de youtubei.js 18.x sirve (IOS 404; TV, TV_SIMPLY, WEB_EMBEDDED,
+   YTMUSIC_ANDROID 400; MWEB y WEB "The page needs to be reloaded").
+
+**Arreglo:**
+- **Cliente VISIONOS** (el que yt-dlp usa por defecto desde 2026.10) en `engine/src/glue.js`:
+  youtubei.js no lo conoce, así que se llama a `/player` a mano con el `visitorData` de una sesión
+  WEB (sin él, YouTube pide "not a bot"). Da URLs directas y completas de audio mp4 sin PoToken;
+  se elige 140 o 139 según la calidad. Clientes del motor: `VISIONOS, ANDROID, WEB` (ANDROID_VR
+  fuera). Motor 202612100110 (youtubei.js 18.3.0). No sirve para videos "para niños" (cae a
+  ANDROID).
+- **`Range: bytes=0-` en Android** (`JustAudioEngine.withYoutubeRange`): sin `Range`, YouTube
+  frena la descarga a ~32 KB/s; con ella, el archivo entero llega en menos de 0,2 s. ExoPlayer no
+  la manda al empezar desde 0 y pone la suya al adelantar (la de por defecto queda debajo). En
+  Windows no: mpv siempre la manda y, si ya hay una fija, no pone la suya (rompería adelantar).
+- `StreamUrlProbe` (`lib/core/extraction/stream_url_probe.dart`): antes de entregar una URL, el
+  isolate pide 2 bytes. Ojo: **no** detecta el límite de 1 MB de ANDROID_VR (los trozos chicos
+  pasan); sirve para URLs que YouTube rechaza de entrada. 401/403/404/410 = rechazada y se prueba
+  el siguiente cliente; sin red o 5xx no se descarta.
+- `ExtractionIsolate.looksLikeSessionRefusal`: si ningún cliente dio audio y alguno contestó sin
+  motivo o dio una URL rechazada, se renueva la sesión y se reintenta una vez, con el enfriamiento
+  de 1 min del "not a bot". Renovar de más no conviene: varias sesiones nuevas seguidas desde la
+  misma IP terminaron en "not a bot".
+- Tests: `test/core/extraction/stream_url_probe_test.dart`, `withYoutubeRange` en
+  `just_audio_engine_test.dart`.
+- Si VISIONOS también cae: yt-dlp con runtime de JS usa `tv_samsung` (necesita el reproductor JS
+  para descifrar), y con cuenta `tv_downgraded`/`web`. Revisar `_DEFAULT_CLIENTS` en
+  `yt_dlp/extractor/youtube/_video.py` antes de probar a ciegas.
+
 **Registro de diagnóstico (nuevo):** `lib/core/diagnostics/diagnostic_log.dart` guarda en un
 archivo lo que hacen el reproductor y el motor (sin peticiones de red sueltas ni URLs de audio) y
 cuándo la app pasa a segundo plano y vuelve. Tope de 768 KB (conserva la mitad reciente).
