@@ -115,3 +115,16 @@ móvil (en PC el buscador ya está a la vista). Tests en `tab_scroll_to_top_test
 mostrarlos tal cual se ve bien; filtrarlos costaría una petición por álbum que ya se hace igual.
 Las recopilaciones sí conviene revisarlas: `CanonicalVersionResolver` ya cambia la versión de una
 recopilación por la del álbum original al reproducir, pero escuchas viejas pueden apuntar a una.
+
+## Publicación (2026-12-09)
+
+- App **1.4.2** (`v1.4.2`, build 9) con APK e instalador; probada en el teléfono y en Windows
+  (reproducir y adelantar). `FALLBACK_VERSION` de la web en 1.4.2.
+- Motor **202612100140** en `engine-channel` con rollout `next_launch` ("aplicar a todos"): sin él
+  no le llegaba a nadie, porque con el motor viejo la extracción "salía bien" (ANDROID_VR daba URL)
+  y el que fallaba era el reproductor, así que la app nunca daba el motor por roto. Las versiones
+  viejas de la app en Android lo usan sin la cabecera `Range` (descarga frenada a ~32 KB/s, el
+  doble de lo que pide el audio de 128 kbps; sin probar en un teléfono): conviene actualizar a la 1.4.2.
+- Ojo al publicar el motor a mano justo después de un push: el número de build es la fecha al
+  minuto y `sign.mjs` rechaza uno igual; la primera corrida con "aplicar a todos" falló por eso y
+  hubo que repetirla.

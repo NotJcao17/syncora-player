@@ -96,6 +96,19 @@ ellas más de 550k tokens, sin contar el trabajo del orquestador. Para el resto 
   `build\native_assets\windows\`) — esperar a que una termine antes de lanzar la siguiente, no
   reintentar en un loop.
 
+### Estado actual (última actualización: 2026-12-09, ronda 15)
+
+**Decimoquinta ronda: publicada como 1.4.2 (2026-12-09) y motor 202612100140 por OTA con "aplicar
+a todos".** Detalle en `docs/fases/correcciones_r15.md` — **leerlo antes de tocar los clientes del
+motor (`engine/src/glue.js`, `engine.config.json`), `StreamUrlProbe` o las cabeceras de
+`JustAudioEngine`**. YouTube dejó a ANDROID solo con SABR (sin URLs) y las URLs de ANDROID_VR
+sirven solo el primer MB: el motor usa ahora **VISIONOS** (`/player` a mano con el `visitorData` de
+una sesión WEB; youtubei.js no lo conoce). Lo que no conviene revertir: en Android las URLs de
+YouTube llevan `Range: bytes=0-` por defecto (sin ella YouTube frena a ~32 KB/s), en Windows no
+(rompería adelantar en mpv); y la prueba de URL de 2 bytes **no** detecta el límite de 1 MB.
+Registro de diagnóstico en archivo (`lib/core/diagnostics/diagnostic_log.dart`): leerlo primero
+ante cualquier fallo de reproducción que el usuario reporte.
+
 ### Estado actual (última actualización: 2026-12-01, ronda 14)
 
 **Decimocuarta ronda: implementada; faltan las pruebas en dispositivo.** Detalle en
