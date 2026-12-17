@@ -96,6 +96,16 @@ ellas más de 550k tokens, sin contar el trabajo del orquestador. Para el resto 
   `build\native_assets\windows\`) — esperar a que una termine antes de lanzar la siguiente, no
   reintentar en un loop.
 
+### Estado actual (última actualización: 2026-12-17, ronda 16)
+
+**Decimosexta ronda: publicada como 1.4.3 (2026-12-17), probada en el teléfono.** Detalle en
+`docs/fases/correcciones_r16.md`. Lo que no conviene revertir: toda petición de audio de YouTube
+fuera de mpv (descargador incluido) pasa por `withYoutubeRange` (`lib/core/extraction/youtube_range.dart`;
+sin `Range` YouTube la frena a ~32 KB/s); y `EdgeToEdgeKeeper` vuelve a poner edge-to-edge en cada
+`resumed`, porque el motor de Flutter de `audio_service` sobrevive a la ventana y una ventana nueva
+viene sin él (franja negra abajo). Para reproducir ese fallo hace falta música sonando: en pausa,
+"atrás" mata Dart y la app arranca de cero.
+
 ### Estado actual (última actualización: 2026-12-09, ronda 15)
 
 **Decimoquinta ronda: publicada como 1.4.2 (2026-12-09) y motor 202612100140 por OTA con "aplicar

@@ -47,3 +47,8 @@ y barato. Test en `test/core/layout/edge_to_edge_keeper_test.dart`.
   `Inicio de la app` → franja negra). Con el arreglo, mismo camino y la franja sale del color de
   la app. Ojo al probar: con la música en pausa "atrás" mata Dart y la app arranca de cero (pasa
   por `main`), así que ese camino no reproduce el fallo.
+
+## Publicación
+
+App **1.4.3** (`v1.4.3`, build 10), instalada y probada en el teléfono y en Windows el 2026-12-17.
+`FALLBACK_VERSION` de la web en 1.4.3. Sin cambios en el motor (sigue el 202612100140 por OTA).
