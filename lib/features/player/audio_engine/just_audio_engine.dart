@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:just_audio/just_audio.dart';
 
+import '../../../core/extraction/youtube_range.dart' as youtube_range;
 import 'audio_engine_state.dart';
 
 /// Implementación de [AudioEngine] para **Android** basada en `just_audio`
@@ -30,20 +31,11 @@ class JustAudioEngine implements AudioEngine {
 
   AudioEngineState _state = AudioEngineState.initial;
 
-  /// Ronda 15: YouTube frena a ~32 KB/s una petición de audio sin cabecera
-  /// `Range` y sirve el archivo entero en una fracción de segundo con
-  /// `bytes=0-` (medido con el cliente VISIONOS). ExoPlayer no manda `Range`
-  /// al empezar desde el segundo 0, así que se le da por defecto; al adelantar
-  /// ExoPlayer pone la suya encima. Solo para URLs de YouTube.
-  ///
-  /// En Windows no hace falta (mpv siempre manda `Range`) y fijarla ahí
-  /// rompería adelantar: mpv no pone la suya si ya hay una.
-  static Map<String, String> withYoutubeRange(String url, Map<String, String> headers) {
-    final host = Uri.tryParse(url)?.host ?? '';
-    if (!host.endsWith('googlevideo.com')) return headers;
-    if (headers.keys.any((k) => k.toLowerCase() == 'range')) return headers;
-    return {...headers, 'Range': 'bytes=0-'};
-  }
+  /// Ronda 15: `Range: bytes=0-` por defecto para las URLs de YouTube (ver
+  /// [withYoutubeRange]). ExoPlayer no la manda al empezar desde el segundo 0 y
+  /// pone la suya al adelantar. En Windows no se usa (mpv).
+  static Map<String, String> withYoutubeRange(String url, Map<String, String> headers) =>
+      youtube_range.withYoutubeRange(url, headers);
 
   JustAudioEngine() {
     // playerStateStream entrega (playing, processingState) juntos.

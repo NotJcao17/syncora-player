@@ -16,6 +16,7 @@ import 'app.dart';
 import 'core/cache/cover_cache_service.dart';
 import 'core/diagnostics/diagnostic_log.dart';
 import 'core/images/custom_image_service.dart';
+import 'core/layout/edge_to_edge_keeper.dart';
 import 'core/settings/app_settings_store.dart';
 import 'core/storage/legacy_documents_migration.dart';
 import 'core/theme/app_theme.dart';
@@ -177,6 +178,11 @@ void main() async {
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
+  // Ronda 16: la ventana puede recrearse con el motor de Flutter vivo
+  // (audio_service) y perder el edge-to-edge (franja negra abajo).
+  if (!kIsWeb && Platform.isAndroid) {
+    WidgetsBinding.instance.addObserver(EdgeToEdgeKeeper());
+  }
 
   // Configurar background_downloader (Doze Mode / WorkManager en Android)
   if (!kIsWeb) {

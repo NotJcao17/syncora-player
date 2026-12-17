@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/cache/cover_cache_service.dart';
+import '../../core/diagnostics/diagnostic_log.dart';
 import '../../core/extraction/extraction_service.dart';
 import '../../core/extraction/models/extraction_request.dart';
 import '../../core/extraction/models/extraction_result.dart';
+import '../../core/extraction/youtube_range.dart';
 import '../../core/utils/contributor_resolver.dart';
 
 import 'package:drift/drift.dart';
@@ -264,8 +266,11 @@ class DownloadService {
         final file = File(localAudioPath);
         final client = HttpClient();
         try {
+          final started = DateTime.now();
           final request = await client.getUrl(Uri.parse(streamUrl));
-          headers.forEach((key, value) {
+          // Ronda 16: sin `Range`, YouTube servía las descargas a ~32 KB/s
+          // (minutos por canción). Ver [withYoutubeRange].
+          withYoutubeRange(streamUrl, headers).forEach((key, value) {
             request.headers.set(key, value);
           });
 
@@ -297,6 +302,9 @@ class DownloadService {
             }
             await sink.close();
             fileSize = file.lengthSync();
+            final secs = DateTime.now().difference(started).inMilliseconds / 1000;
+            DiagnosticLog.add('[Download] "${track.title}": ${(fileSize / 1024).round()} KB en '
+                '${secs.toStringAsFixed(1)} s (HTTP ${response.statusCode}).');
           } else {
             await _handleFailed(track.deezerId, 'Error HTTP ${response.statusCode}');
             return false;

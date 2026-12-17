@@ -726,6 +726,9 @@ class SyncoraPlayerController extends ChangeNotifier {
     // Suena algo otra vez: la pausa anterior ya no describe ningún estado
     // vigente (ver [pause] / [lastPauseWasUserInitiated]).
     _lastPauseWasUserInitiated = false;
+    // Ronda 16: sin esta línea no se podía medir cuánto tardaba en sonar
+    // ("abrí la app y tardó 15 s"): el registro no decía cuándo se pidió.
+    _log('[Play] Play pedido${_preparingPlaybackGeneration != null ? ' (ya se prepara otra pista)' : _nothingLoaded ? ' (se carga "${_state.currentTrack?.title}")' : ''}.');
     // Ronda 14: se está preparando otra pista (setQueue, siguiente...) y esa
     // carga ya termina en play. Reanudar el motor aquí hacía sonar una
     // fracción de segundo la pista anterior, que seguía cargada en pausa hasta
