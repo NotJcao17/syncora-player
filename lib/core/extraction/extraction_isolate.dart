@@ -490,11 +490,12 @@ class ExtractionIsolate {
           error: results == null ? (outcome.jsError ?? 'YouTube Music no respondió') : null,
         ));
       } else if (message == 'RESET_ENGINE') {
-        sendLog('[IsolateJS] Reiniciando motor JS...');
-        jsRuntime?.evaluate('globalThis.resetJsEngine();');
-        jsRuntime?.executePendingJob();
+        // Ronda 18: sesión completa (instancias de Innertube y cookies), como
+        // al reiniciar la app. Antes se conservaban las cookies.
         retryPolicy.reset('');
-        sendLog('[IsolateJS] Motor JS reiniciado.');
+        sendLog(sessionRefresher.refreshIfAllowed()
+            ? '[IsolateJS] Sesión de YouTube renovada.'
+            : '[IsolateJS] La sesión de YouTube se renovó hace menos de un minuto: se conserva.');
       }
     }
   }

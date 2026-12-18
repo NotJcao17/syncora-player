@@ -96,9 +96,16 @@ ellas más de 550k tokens, sin contar el trabajo del orquestador. Para el resto 
   `build\native_assets\windows\`) — esperar a que una termine antes de lanzar la siguiente, no
   reintentar en un loop.
 
+### Estado actual (última actualización: 2026-12-18, ronda 18)
+
+**Decimoctava ronda: sin publicar.** Detalle en `docs/fases/correcciones_r18.md`. Lo que no conviene
+revertir: si YouTube rechaza (403) también la URL nueva, el controlador renueva la sesión de YouTube
+(`resetEngine()`: instancias de Innertube **y cookies**) y hace un último intento, como mucho una vez
+por minuto; crear sesiones seguidas hace que YouTube marque la IP.
+
 ### Estado actual (última actualización: 2026-12-17, ronda 17)
 
-**Decimoséptima ronda: publicada como 1.4.4 (2026-12-18).** El 403 de YouTube en Windows va y viene con la IP; no es del código. Detalle en
+**Decimoséptima ronda: publicada como 1.4.4 (2026-12-18).** Detalle en
 `docs/fases/correcciones_r17.md`. Lo que no conviene revertir: `MediaKitEngine.setUrl` espera a
 que mpv abra o falle y lanza `MediaKitOpenException` (un 403 de YouTube llegaba después de
 `open()` y la app quedaba cargando para siempre); el controlador solo reintenta con URL nueva si

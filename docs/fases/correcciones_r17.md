@@ -42,7 +42,8 @@ publicar).
   hizo lo que debía: reintento con URL nueva, un salto y se detuvo, sin quedarse cargando. Entre
   23:09 y 00:03, con el mismo código, había reproducido seis canciones sin problema, y a las
   ~00:20 `tool/extraction_play_check.dart` (extracción con el isolate real de la app + mpv) abrió
-  bien. **El 403 va y viene del lado de YouTube con esa IP**; no es del código. Probable agravante:
+  bien. **El 403 va y viene del lado de YouTube**; no es del código (la ronda 18
+  apunta a la sesión y descarta la IP: `correcciones_r18.md`). Probable agravante:
   las pruebas de esa noche crearon muchas sesiones nuevas desde la misma IP (las sesiones nuevas
   son las que YouTube marca; ronda 15). Al probar, reutilizar una sesión en vez de crear una por
   corrida.

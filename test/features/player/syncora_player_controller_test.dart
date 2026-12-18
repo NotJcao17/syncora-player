@@ -10,6 +10,7 @@ import 'package:syncora_player/core/extraction/models/extraction_result.dart';
 import 'package:syncora_player/data/apis/deezer_api.dart';
 import 'package:syncora_player/data/local_db/syncora_database.dart';
 import 'package:syncora_player/features/player/audio_engine/audio_engine_state.dart';
+import 'package:syncora_player/features/player/audio_engine/media_kit_engine.dart';
 import 'package:syncora_player/features/player/player_models.dart';
 import 'package:syncora_player/features/player/radio/radio_service.dart';
 import 'package:syncora_player/features/player/session/player_session_storage.dart';
@@ -94,6 +95,9 @@ class FakeAudioEngine implements AudioEngine {
   /// reintento -- un fallo transitorio que el segundo intento resuelve.
   int? failSetUrlTimes;
 
+  /// Ronda 18: con qué falla [setUrl] (por defecto, un error genérico).
+  Object? setUrlError;
+
   @override
   Future<void> setUrl(String url, {Map<String, String>? headers, Duration? initialPosition}) async {
     lastUrl = url;
@@ -104,7 +108,7 @@ class FakeAudioEngine implements AudioEngine {
         throwOnSetUrl && (failSetUrlTimes == null || setUrlCallCount <= failSetUrlTimes!);
     if (stallSetUrl || shouldThrow) {
       emitState(_state.copyWith(processingState: AudioProcessingState.loading));
-      if (shouldThrow) throw StateError('el motor no pudo abrir la fuente');
+      if (shouldThrow) throw setUrlError ?? StateError('el motor no pudo abrir la fuente');
       await Completer<void>().future; // nunca completa
       return;
     }
@@ -311,8 +315,10 @@ class TestableExtractionService implements ExtractionService {
     );
   }
 
+  int resetCount = 0;
+
   @override
-  void resetEngine() {}
+  void resetEngine() => resetCount++;
 
   @override
   void dispose() {
@@ -3598,6 +3604,65 @@ void main() {
       expect(extraction.extractCount, 2, reason: 'el reintento usa una extraccion fresca');
       expect(controller.state.engine.processingState, AudioProcessingState.ready);
       controller.dispose();
+    });
+
+    // Ronda 18: YouTube marca algunas sesiones y rechaza (403) todas sus URLs;
+    // pedir otra URL con la misma sesión fallaba igual hasta reiniciar la app.
+    group('ronda 18: sesión de YouTube marcada (403 también con URL nueva)', () {
+      Future<(FakeAudioEngine, TestableExtractionService, SyncoraPlayerController)> start({
+        required int failures,
+        required Object error,
+        List<SyncoraTrack> tracks = const [SyncoraTrack(id: 'a', title: 'A')],
+      }) async {
+        final engine = FakeAudioEngine()
+          ..throwOnSetUrl = true
+          ..failSetUrlTimes = failures
+          ..setUrlError = error;
+        final extraction = TestableExtractionService();
+        final controller = SyncoraPlayerController(engine: engine, extractionService: extraction);
+        controller.init();
+        await pumpEventQueue();
+        await controller.setQueue(tracks);
+        await pumpEventQueue();
+        return (engine, extraction, controller);
+      }
+
+      test('renueva la sesión y la misma canción suena', () async {
+        for (final error in [MediaKitOpenException('HTTP 403'), Exception('(0) Source error')]) {
+          final (engine, extraction, controller) = await start(failures: 2, error: error);
+          expect(extraction.resetCount, 1, reason: '$error');
+          expect(engine.setUrlCallCount, 3);
+          expect(extraction.extractCount, 3, reason: 'la última URL sale de la sesión nueva');
+          expect(controller.state.currentTrack?.id, 'a');
+          expect(controller.state.engine.processingState, AudioProcessingState.ready);
+          controller.dispose();
+        }
+      });
+
+      test('con una URL nueva que sí abre no toca la sesión', () async {
+        final (_, extraction, controller) = await start(failures: 1, error: MediaKitOpenException('HTTP 403'));
+        expect(extraction.resetCount, 0);
+        controller.dispose();
+      });
+
+      test('si sigue fallando no renueva otra vez en la siguiente canción', () async {
+        final (engine, extraction, controller) = await start(
+          failures: 100,
+          error: MediaKitOpenException('HTTP 403'),
+          tracks: const [SyncoraTrack(id: 'a', title: 'A'), SyncoraTrack(id: 'b', title: 'B')],
+        );
+        expect(extraction.resetCount, 1, reason: 'como mucho una renovación por minuto');
+        expect(engine.setUrlCallCount, 5, reason: '3 intentos de "a" y 2 de "b"');
+        expect(controller.state.currentTrack?.id, 'b', reason: 'un solo salto y se detiene');
+        controller.dispose();
+      });
+
+      test('un fallo que no es rechazo de YouTube no renueva la sesión', () async {
+        final (_, extraction, controller) =
+            await start(failures: 2, error: MediaKitOpenException('mpv no abrió el audio en 20 s'));
+        expect(extraction.resetCount, 0);
+        controller.dispose();
+      });
     });
   });
 

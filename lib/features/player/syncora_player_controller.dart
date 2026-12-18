@@ -8,6 +8,7 @@ import '../../core/extraction/extraction_service.dart';
 import '../../core/extraction/models/extraction_request.dart';
 import '../../core/extraction/models/extraction_result.dart';
 import '../../core/extraction/retry_policy.dart';
+import '../../core/extraction/youtube_session_refresher.dart';
 import '../../data/apis/deezer_api.dart';
 import '../../data/local_db/daos/downloaded_track_dao.dart';
 import '../../data/local_db/daos/listening_history_dao.dart';
@@ -2642,7 +2643,8 @@ bool get _isTestEnv {
   /// Cuando lo que falla es la URL (caducada, o atada a la IP/red de otro
   /// momento, típico al reabrir la app), el reintento fallaba igual y el
   /// usuario veía "No se pudo iniciar". Sigue siendo un único reintento
-  /// (Pitfall #11), pero ahora con una extracción fresca.
+  /// (Pitfall #11), pero ahora con una extracción fresca. Ronda 18: si YouTube
+  /// rechaza también esa, un último intento con la sesión de YouTube renovada.
   Future<void> _loadStreamWithFreshRetry(
     SyncoraTrack track,
     String streamUrl,
@@ -2661,6 +2663,29 @@ bool get _isTestEnv {
       if (isStale()) rethrow;
       _log('[Play] La carga en el motor falló ($e). Reintento con una URL nueva.');
     }
+    try {
+      await _loadFreshUrl(track, initialPos, isStale: isStale);
+      return;
+    } on TimeoutException {
+      rethrow;
+    } catch (e) {
+      if (isStale() || !looksRejectedByYoutube(e) || !_mayRenewYoutubeSession()) rethrow;
+      _log('[Play] YouTube también rechazó la URL nueva ($e). Se renueva la sesión y se reintenta.');
+    }
+    // Ronda 18: YouTube marca algunas sesiones y responde 403 a todas sus
+    // URLs. La URL nueva salía de la misma sesión, así que fallaba igual hasta
+    // reiniciar la app. El isolate atiende en orden: la renovación se aplica
+    // antes que la extracción que sigue.
+    _extractionService.resetEngine();
+    await _loadFreshUrl(track, initialPos, isStale: isStale);
+  }
+
+  /// Extrae otra URL para [track] y la carga en el motor.
+  Future<void> _loadFreshUrl(
+    SyncoraTrack track,
+    Duration? initialPos, {
+    required bool Function() isStale,
+  }) async {
     await _engine.stop();
     if (isStale()) return;
     final targetId = (track.youtubeVideoId != null && track.youtubeVideoId!.isNotEmpty)
@@ -2680,6 +2705,27 @@ bool get _isTestEnv {
     await _engine
         .setUrl(fresh.streamUrl, headers: fresh.headers, initialPosition: initialPos)
         .timeout(_engineLoadTimeout);
+  }
+
+  DateTime? _lastYoutubeSessionRenewal;
+
+  /// Como mucho una renovación por minuto (el mismo tope que ante "not a
+  /// bot"): crear sesiones seguidas hace que YouTube marque también la IP.
+  bool _mayRenewYoutubeSession() {
+    final now = DateTime.now();
+    final last = _lastYoutubeSessionRenewal;
+    if (last != null && now.difference(last) < YoutubeSessionRefresher.defaultCooldown) return false;
+    _lastYoutubeSessionRenewal = now;
+    return true;
+  }
+
+  /// `true` si el motor no pudo abrir la URL porque YouTube la rechazó. mpv
+  /// da el código (`HTTP 403`); ExoPlayer solo dice "Source error", que
+  /// también cubre la red: renovar de más ahí cuesta una petición por minuto.
+  @visibleForTesting
+  static bool looksRejectedByYoutube(Object error) {
+    final text = error.toString();
+    return text.contains('403') || text.contains('Source error');
   }
 
   Future<void> _playCurrentGuarded(SyncoraTrack track, int myGeneration, {bool allowCrossfade = false}) async {

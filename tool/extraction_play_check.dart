@@ -17,6 +17,9 @@ Future<void> main() async {
   const videoId = String.fromEnvironment('VIDEO', defaultValue: 'PvM79DJ2PmM');
   final out = StringBuffer();
   final service = ExtractionServiceReal();
+  service.onLogMessage
+      .where((l) => l.startsWith('[IsolateJS]') && !l.contains('googlevideo'))
+      .listen((l) => out.writeln('  log: ${l.split('\n').first}'));
   final result = await service.extractUrl(videoId, priority: ExtractionPriority.streaming);
   if (result is! ExtractionSuccess) {
     out.writeln('extracción falló: $result');
@@ -55,6 +58,25 @@ Future<void> main() async {
     out.writeln('mpv lanzó en ${sw.elapsedMilliseconds} ms: $e');
   }
   await engine.stop();
+
+  // Ronda 18: renovar la sesión de YouTube y volver a extraer y abrir. La
+  // segunda renovación cae dentro del minuto de enfriamiento: no debe renovar.
+  service.resetEngine();
+  final renewed = await service.extractUrl(videoId, priority: ExtractionPriority.streaming);
+  if (renewed is ExtractionSuccess) {
+    out.writeln('tras renovar: extrajo, URL distinta=${renewed.streamUrl != url}');
+    try {
+      await engine.setUrl(renewed.streamUrl, headers: renewed.headers);
+      out.writeln('tras renovar: mpv abrió');
+    } catch (e) {
+      out.writeln('tras renovar: mpv lanzó $e');
+    }
+    await engine.stop();
+  } else {
+    out.writeln('tras renovar: la extracción falló ($renewed)');
+  }
+  service.resetEngine();
+  await Future<void>.delayed(const Duration(seconds: 1));
   File(outFile).writeAsStringSync(out.toString());
   exit(0);
 }
