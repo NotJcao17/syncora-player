@@ -98,7 +98,7 @@ ellas más de 550k tokens, sin contar el trabajo del orquestador. Para el resto 
 
 ### Estado actual (última actualización: 2026-12-18, ronda 18)
 
-**Decimoctava ronda: sin publicar.** Detalle en `docs/fases/correcciones_r18.md`. Lo que no conviene
+**Decimoctava ronda: publicada como 1.4.5 (2026-12-18), sin probar en el teléfono.** Detalle en `docs/fases/correcciones_r18.md`. Lo que no conviene
 revertir: si YouTube rechaza (403) también la URL nueva, el controlador renueva la sesión de YouTube
 (`resetEngine()`: instancias de Innertube **y cookies**) y hace un último intento, como mucho una vez
 por minuto; crear sesiones seguidas hace que YouTube marque la IP.

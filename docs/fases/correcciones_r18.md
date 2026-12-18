@@ -45,5 +45,6 @@ sesión. La renovación que ya existía solo se disparaba con errores de *extrac
   renovación dentro del minuto se rechaza.
 - **Sin ver todavía:** la recuperación con una sesión marcada de verdad (no se puede provocar). Cuando
   pase, el registro de diagnóstico dirá `YouTube también rechazó la URL nueva` y, después, si cargó.
-- Instalado en la PC con el instalador de la 1.4.4 recompilado (mismo número de versión; sin
-  publicar).
+- App **1.4.5** (`v1.4.5`, build 12) publicada; instalada en la PC (arranca y extrae). El teléfono no
+  estaba conectado: el APK no se probó en Android, solo se comprobó que lleva la misma firma que el de
+  la 1.4.4.
