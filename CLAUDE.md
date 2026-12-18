@@ -98,7 +98,7 @@ ellas más de 550k tokens, sin contar el trabajo del orquestador. Para el resto 
 
 ### Estado actual (última actualización: 2026-12-17, ronda 17)
 
-**Decimoséptima ronda: arreglo de Windows instalado en la PC, sin publicar.** Detalle en
+**Decimoséptima ronda: publicada como 1.4.4 (2026-12-18).** El 403 de YouTube en Windows va y viene con la IP; no es del código. Detalle en
 `docs/fases/correcciones_r17.md`. Lo que no conviene revertir: `MediaKitEngine.setUrl` espera a
 que mpv abra o falle y lanza `MediaKitOpenException` (un 403 de YouTube llegaba después de
 `open()` y la app quedaba cargando para siempre); el controlador solo reintenta con URL nueva si
