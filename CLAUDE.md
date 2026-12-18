@@ -96,6 +96,14 @@ ellas más de 550k tokens, sin contar el trabajo del orquestador. Para el resto 
   `build\native_assets\windows\`) — esperar a que una termine antes de lanzar la siguiente, no
   reintentar en un loop.
 
+### Estado actual (última actualización: 2026-12-17, ronda 17)
+
+**Decimoséptima ronda: arreglo de Windows instalado en la PC, sin publicar.** Detalle en
+`docs/fases/correcciones_r17.md`. Lo que no conviene revertir: `MediaKitEngine.setUrl` espera a
+que mpv abra o falle y lanza `MediaKitOpenException` (un 403 de YouTube llegaba después de
+`open()` y la app quedaba cargando para siempre); el controlador solo reintenta con URL nueva si
+`setUrl` lanza. Probar cambios del motor de Windows con `tool/mediakit_open_check.dart`.
+
 ### Estado actual (última actualización: 2026-12-17, ronda 16)
 
 **Decimosexta ronda: publicada como 1.4.3 (2026-12-17), probada en el teléfono.** Detalle en

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'audio_engine_state.dart';
@@ -51,6 +52,18 @@ class MediaKitEngine implements AudioEngine {
   // error visible, saltando en silencio a la siguiente pista de la cola.
   bool _hadMeaningfulPlayback = false;
 
+  // --- Ronda 17: esperar a que mpv abra de verdad -----------------------
+  // `open()` vuelve en milisegundos aunque YouTube conteste 403 después. El
+  // controlador solo reintenta con una URL nueva si `setUrl` lanza (como
+  // ExoPlayer en Android), así que el 403 llegaba cuando nadie escuchaba y
+  // la app se quedaba "cargando" para siempre. Ahora `setUrl` espera a que el
+  // archivo abra (duración conocida) o falle (error HTTP, error de mpv, EOF
+  // sin sonar) y lanza [MediaKitOpenException] si falla o tarda demasiado.
+  Completer<String?>? _openWaiter;
+
+  /// Cuánto espera [setUrl] a que mpv abra el audio antes de darlo por fallido.
+  static const Duration openTimeout = Duration(seconds: 20);
+
   /// Construye el motor. Usa `logLevel: info` para poder capturar los eventos
   /// de `silencedetect` (Pitfall #7).
   MediaKitEngine()
@@ -74,6 +87,7 @@ class MediaKitEngine implements AudioEngine {
       if (!_hadMeaningfulPlayback && d > Duration.zero) {
         _hadMeaningfulPlayback = true;
       }
+      if (d > Duration.zero) _resolveOpen(null);
       _emit(_state.copyWith(duration: d));
     });
     _player.stream.buffer.listen((b) {
@@ -95,6 +109,7 @@ class MediaKitEngine implements AudioEngine {
         _logStreamController.add(
           '[MediaKit] EOF sin reproducción real — tratado como fallo de carga, no como fin de pista.',
         );
+        if (_resolveOpen('el audio terminó sin sonar')) return;
         _emit(_state.copyWith(playing: false, processingState: AudioProcessingState.error));
         return;
       }
@@ -107,6 +122,10 @@ class MediaKitEngine implements AudioEngine {
     // Log de mpv → detección de bordes de silencio (Pitfall #7) y reenvío de
     // líneas de error/advertencia al panel de logs de la app.
     _player.stream.log.listen(_onLog);
+    _player.stream.error.listen((message) {
+      _logStreamController.add('[MediaKit:error] $message');
+      if (!_hadMeaningfulPlayback) _resolveOpen(message);
+    });
     _configureAudioQuality();
   }
 
@@ -142,6 +161,11 @@ class MediaKitEngine implements AudioEngine {
     _seekedThisTrack = false;
     _hadMeaningfulPlayback = false;
     _emit(_state.copyWith(processingState: AudioProcessingState.loading));
+    // Una carga anterior que seguía esperando ya no importa (el controlador
+    // la descarta por generación); se libera como si hubiera abierto.
+    _resolveOpen(null);
+    final waiter = Completer<String?>();
+    _openWaiter = waiter;
     await _player.setVolume(_state.volume * 100.0);
     await _player.open(Media(url, httpHeaders: headers, start: initialPosition));
     // Si el Skip Silence ya estaba activado, re-aplicar el filtro para esta
@@ -149,10 +173,27 @@ class MediaKitEngine implements AudioEngine {
     if (_skipSilence) {
       await _applySilenceFilter();
     }
+    final failure = await waiter.future.timeout(
+      openTimeout,
+      onTimeout: () => 'mpv no abrió el audio en ${openTimeout.inSeconds} s',
+    );
+    if (identical(_openWaiter, waiter)) _openWaiter = null;
+    if (failure != null) throw MediaKitOpenException(failure);
+  }
+
+  /// Termina la espera de [setUrl]: `null` = abrió; texto = por qué falló.
+  /// `true` si había una espera pendiente.
+  bool _resolveOpen(String? failure) {
+    final waiter = _openWaiter;
+    if (waiter == null || waiter.isCompleted) return false;
+    _openWaiter = null;
+    waiter.complete(failure);
+    return true;
   }
 
   @override
   Future<void> setLocalSource(String path, {Duration? initialPosition}) async {
+    _resolveOpen(null);
     _seekedThisTrack = false;
     _hadMeaningfulPlayback = false;
     _emit(_state.copyWith(processingState: AudioProcessingState.loading));
@@ -175,6 +216,7 @@ class MediaKitEngine implements AudioEngine {
 
   @override
   Future<void> stop() async {
+    _resolveOpen(null);
     await _player.stop();
     await _player.setVolume(_state.volume * 100.0);
   }
@@ -258,6 +300,17 @@ class MediaKitEngine implements AudioEngine {
       _logStreamController.add('[MediaKit:${log.level}] [${log.prefix}] ${log.text}');
     }
 
+    // Ronda 17: un error HTTP de YouTube (403 de una URL que ya no sirve).
+    // Mientras se abre, hace fallar a [setUrl] (el controlador reintenta con
+    // una URL nueva). Con la pista ya abierta (p. ej. al adelantar) mpv se
+    // queda esperando para siempre: se avisa como error del motor para que
+    // el controlador decida (saltar, o reintentar al pulsar play si estaba
+    // en pausa).
+    final httpFailure = openFailureFromLog(log.text);
+    if (httpFailure != null && !_resolveOpen(httpFailure)) {
+      _emit(_state.copyWith(playing: false, processingState: AudioProcessingState.error));
+    }
+
     if (!_skipSilence) return;
     if (log.prefix != 'silencedetect') return;
     if (_seekedThisTrack) return; // ya recortamos el intro de esta pista
@@ -274,6 +327,16 @@ class MediaKitEngine implements AudioEngine {
     }
   }
 
+  /// Ronda 17: `HTTP 403` si la línea de mpv/ffmpeg es un error HTTP del
+  /// stream (4xx/5xx); `null` si no.
+  @visibleForTesting
+  static String? openFailureFromLog(String text) {
+    final match = RegExp(r'HTTP error (\d{3})').firstMatch(text);
+    if (match == null) return null;
+    final code = int.parse(match.group(1)!);
+    return code >= 400 ? 'HTTP $code' : null;
+  }
+
   void _emit(AudioEngineState next) {
     _state = next;
     if (!_stateController.isClosed) _stateController.add(next);
@@ -286,4 +349,15 @@ class MediaKitEngine implements AudioEngine {
     _logStreamController.close();
     _player.dispose();
   }
+}
+
+/// Ronda 17: mpv no pudo abrir el audio (error HTTP, error propio o tardó más
+/// de [MediaKitEngine.openTimeout]).
+class MediaKitOpenException implements Exception {
+  MediaKitOpenException(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => 'mpv no pudo abrir el audio: $reason';
 }
