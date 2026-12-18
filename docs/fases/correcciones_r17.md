@@ -34,3 +34,15 @@ en `test/features/player/audio_engine/media_kit_engine_test.dart`.
 
 Instalado en la PC con el instalador de la 1.4.3 recompilado (mismo número de versión; sin
 publicar).
+
+## Publicación y lo que se vio después (2026-12-18)
+
+- App **1.4.4** (`v1.4.4`, build 11) publicada; instalada en la PC. El teléfono no estaba conectado.
+- Recién instalada, la PC volvió a recibir 403 en todas las canciones (00:13-00:14). El arreglo
+  hizo lo que debía: reintento con URL nueva, un salto y se detuvo, sin quedarse cargando. Entre
+  23:09 y 00:03, con el mismo código, había reproducido seis canciones sin problema, y a las
+  ~00:20 `tool/extraction_play_check.dart` (extracción con el isolate real de la app + mpv) abrió
+  bien. **El 403 va y viene del lado de YouTube con esa IP**; no es del código. Probable agravante:
+  las pruebas de esa noche crearon muchas sesiones nuevas desde la misma IP (las sesiones nuevas
+  son las que YouTube marca; ronda 15). Al probar, reutilizar una sesión en vez de crear una por
+  corrida.
