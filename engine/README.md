@@ -34,7 +34,7 @@ compilación de la app lo incluya. Al hacer push a `master`, el workflow publica
   push que toque el motor, y a mano (con "aplicar a todos" y revocaciones).
 - `engine-canary.yml`: una vez al día prueba el motor publicado contra YouTube y falla (te llega
   un correo) si deja de extraer. Desde GitHub suele quedar "inconcluso" porque YouTube bloquea
-  IPs de datacenter.
+  IPs de datacenter ("not a bot", o 403/429 al pedir el video con todos los clientes).
 
 ## Llaves
 

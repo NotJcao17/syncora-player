@@ -8,8 +8,9 @@
 //   0  funciona
 //   1  roto (el motor falla con YouTube contestando normalmente)
 //   2  inconcluso: YouTube bloqueo la IP (pide iniciar sesion / "no eres un
-//      bot"). Pasa casi siempre desde servidores de GitHub Actions, que son
-//      IPs de datacenter (Pitfall #1), y no dice nada del motor.
+//      bot", o 403/429 al pedir el video con todos los clientes). Pasa casi
+//      siempre desde servidores de GitHub Actions, que son IPs de datacenter
+//      (Pitfall #1), y no dice nada del motor.
 //
 // No es un gate de publicacion por eso mismo; lo usa el workflow canario para
 // avisar por correo cuando el motor publicado deja de funcionar.
@@ -29,6 +30,11 @@ const QUERIES = ['Coldplay Yellow', 'Daft Punk Get Lucky', 'Bad Bunny Titi Me Pr
 const BLOCK_MARKERS = ['login_required', 'not a bot', 'unusual traffic', 'captcha'];
 
 const isBlocked = (text) => BLOCK_MARKERS.some((m) => String(text).toLowerCase().includes(m));
+
+// YouTube a veces bloquea la IP con un 403/429 a secas en vez de "not a bot".
+// Solo cuenta si les pasa a todos los clientes: uno suelto puede ser del motor.
+// Un 403 al bajar el audio no pasa por aqui y sigue siendo "roto".
+const isHttpRefusal = (text) => /failed with status code (403|429)\b/.test(String(text));
 
 const engine = loadEngine(readFileSync(enginePath, 'utf8'), { verbose });
 const clients = engine.info?.clients ?? ['ANDROID', 'ANDROID_VR', 'WEB'];
@@ -62,7 +68,7 @@ for (const query of QUERIES) {
 
   if (!extracted) {
     const joined = clientErrors.join(' | ');
-    if (isBlocked(joined)) blocked++;
+    if (isBlocked(joined) || clientErrors.every(isHttpRefusal)) blocked++;
     else errors.push(`extraccion ${candidate.videoId}: ${joined}`);
     console.log(`  "${query}" -> ${candidate.videoId}: sin URL (${joined.slice(0, 200)})`);
     continue;
